@@ -549,6 +549,34 @@ function renderRecords() {
 }
 
 // ---------- ヘルプ ----------
+// ---------- はじめて使う人（乗り物がまだ無いとき） ----------
+function renderWelcome() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  $main.innerHTML = `
+    <div class="topbar"><h1>のりもの維持費</h1>${syncPill()}</div>
+    <div class="card welcome">
+      <div class="wl-hero">${icon('ti-car')}${icon('ti-motorbike')}</div>
+      <h2>ようこそ</h2>
+      <p>車・バイクのガソリン代、メンテナンス、車検・保険、カスタムの費用をまとめて記録して、燃費や 1km あたりの費用を自動で計算します。</p>
+      <button class="btn primary big" data-act="add-vehicle">${icon('ti-plus')}最初の乗り物を登録</button>
+    </div>
+    <div class="sec-title">使い方は3ステップ</div>
+    <div class="card wl-steps">
+      <div><b>1</b><span><strong>乗り物を登録</strong>名前と、納車時の走行距離を入れるだけ。あとから何台でも追加できます</span></div>
+      <div><b>2</b><span><strong>給油・メンテを記録</strong>レシートを撮ると金額・給油量を読み取ります。手入力もできます</span></div>
+      <div><b>3</b><span><strong>ホームで確認</strong>維持費の合計、燃費、交換や車検の時期のお知らせが出ます</span></div>
+    </div>
+    <div class="sec-title">はじめる前に</div>
+    <div class="card wl-notes">
+      ${standalone ? '' : `<p>${icon('ti-device-mobile')}<span><strong>スマホは「ホーム画面に追加」して使ってください。</strong>iPhone は Safari の共有ボタン →「ホーム画面に追加」。ブラウザのタブのままだと、記録が消えることがあります。</span></p>`}
+      <p>${icon('ti-lock')}<span><strong>記録はこの端末の中にだけ保存されます。</strong>作った人を含め、ほかの人には見えません。</span></p>
+      <p>${icon('ti-download')}<span><strong>ときどきバックアップを。</strong>機種変更などに備えて、設定 →「バックアップ（JSON）」で書き出しておくと安心です。</span></p>
+      <p>${icon('ti-refresh')}<span><strong>スマホと PC で同じ記録を見たいときは</strong>、自分の Google アカウントに同期先を作ります（任意）。手順は <a href="https://github.com/yusaka-debug/jb7-running-cost/blob/main/SETUP.md" target="_blank" rel="noopener">SETUP.md</a>。</span></p>
+      <div class="btn-row"><button class="btn" data-act="welcome-settings">${icon('ti-settings')}同期の設定・バックアップから復元</button>
+        <button class="btn" data-act="go-help">${icon('ti-help-circle')}ヘルプ</button></div>
+    </div>`;
+}
+
 function renderHelp() {
   $main.innerHTML = `<div class="topbar"><h1>ヘルプ</h1>${syncPill()}</div>${helpHtml()}<div class="tiny" style="text-align:center;margin:8px 0 20px">のりもの維持費 v${APP_VERSION}</div>`;
 }
@@ -745,6 +773,7 @@ function renderSettings() {
 
 // ---------- 入力フォーム ----------
 function openForm(type, rec = null, opts = {}) {
+  if (!rec && !vehicles().length) { openVehicleForm(); toast('先に乗り物を登録してください', 2600); return; }
   if (formCleanup) { const c = formCleanup; formCleanup = null; c(); }
   const isNew = !rec;
   const r = rec ? JSON.parse(JSON.stringify(rec)) : newRecord(type, opts.prefill || {});
@@ -1139,6 +1168,8 @@ $main.addEventListener('click', async e => {
     if (a === 'receipt-camera') return openForm('fuel', null, { lockType: true, openCamera: true });
     if (a === 'add-fuel') return openForm('fuel', null, { lockType: true });
     if (a === 'add-vehicle') return openVehicleForm();
+    if (a === 'welcome-settings') return go('settings');
+    if (a === 'go-help') return go('help');
     if (a === 'delete-vehicle') {
       const s = settings();
       const n = active().length;
@@ -1152,7 +1183,7 @@ $main.addEventListener('click', async e => {
       const f = await pickFile('.json,application/json');
       if (!f) return;
       if (!confirm('今の記録をバックアップの内容で置き換えますか？')) return;
-      try { importJSON(await f.text()); changed(); toast('復元しました'); } catch (err) { alert('復元できませんでした: ' + err.message); }
+      try { importJSON(await f.text()); fixCurrentVid(); changed(); toast('復元しました'); } catch (err) { alert('復元できませんでした: ' + err.message); }
       return;
     }
     if (a === 'open-loan') { if (act.dataset.loanVid) setVehicle(act.dataset.loanVid); return go('loan'); }
@@ -1358,13 +1389,14 @@ function openLoanForm() {
 
 // ---------- 乗り物の追加 ----------
 function openVehicleForm() {
-  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h2>乗り物を追加</h2>
+  const first = !vehicles().length;
+  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h2>${first ? '最初の乗り物を登録' : '乗り物を追加'}</h2>
     <form id="veh-form" novalidate>
-      <div class="field"><label>名前</label><input name="name" placeholder="例: FL5 シビック"><div class="err" data-err="name"></div></div>
+      <div class="field"><label>名前</label><input name="name" placeholder="例: シビック、N-BOX、CB250R"><div class="err" data-err="name"></div></div>
       <div class="field"><label>種類</label><select name="kind"><option value="car">車</option><option value="bike">バイク</option></select></div>
       <div class="field"><label>納車時の走行距離 (km)</label><input name="odo" inputmode="numeric" placeholder="0"></div>
       <div class="btn-row"><span style="flex:1"></span><button type="button" class="btn" data-act="close">キャンセル</button>
-      <button type="submit" class="btn primary">${icon('ti-check')}追加</button></div></form></div>`;
+      <button type="submit" class="btn primary">${icon('ti-check')}${first ? '登録' : '追加'}</button></div></form></div>`;
   $sheet.hidden = false;
   const f = $sheet.querySelector('#veh-form');
   $sheet.onclick = e => { if (e.target === $sheet || e.target.closest('[data-act=close]')) closeForm(); };
@@ -1377,7 +1409,7 @@ function openVehicleForm() {
     setVehicle(id);
     const odo = Number(String(f.elements.odo.value).replace(/[,\s]/g, ''));
     if (odo) updateSettings({ deliveryOdo: odo }, id);
-    closeForm(); changed(); toast(`${name} を追加しました`);
+    closeForm(); if (first) ui.view = 'home'; changed(); toast(first ? `${name} を登録しました。給油やメンテを記録していきましょう` : `${name} を追加しました`, first ? 3500 : 2200);
   };
   setTimeout(() => f.elements.name.focus(), 50);
 }
@@ -1417,7 +1449,19 @@ async function handleFile(file) {
 function render() {
   document.querySelectorAll('#nav button[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === ui.view));
   $main.className = 'view-' + ui.view;
-  ({ home: renderHome, records: renderRecords, stats: renderStats, settings: renderSettings, help: renderHelp, loan: renderLoan }[ui.view] || renderHome)();
+  const noVehicle = !vehicles().length;
+  if (noVehicle && !['settings', 'help'].includes(ui.view)) renderWelcome();
+  else ({ home: renderHome, records: renderRecords, stats: renderStats, settings: renderSettings, help: renderHelp, loan: renderLoan }[ui.view] || renderHome)();
+  if (noVehicle && ui.view === 'settings') {   // 乗り物の設定欄の代わりに登録ボタン
+    const vf = $main.querySelector('[data-form="vehicle"]');
+    if (vf) {
+      vf.previousElementSibling?.classList.contains('sec-title') && (vf.previousElementSibling.textContent = '乗り物の設定');
+      vf.removeAttribute('data-form');
+      vf.innerHTML = `<p class="muted" style="margin:0 0 10px">まだ乗り物がありません。</p><button class="btn primary" data-act="add-vehicle">${icon('ti-plus')}最初の乗り物を登録</button>`;
+    }
+    $main.querySelectorAll('.vtabs, [data-act="import-xlsx"]').forEach(x => x.remove());
+    [...$main.querySelectorAll('.sec-title')].filter(t => t.textContent.includes('メンテ時期')).forEach(t => { t.nextElementSibling?.remove(); t.remove(); });
+  }
   hydratePhotos($main);
 }
 

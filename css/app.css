@@ -377,3 +377,18 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .t.kv td { text-align: left; }
 .loan-scroll { max-height: 420px; overflow-y: auto; }
 .loan-scroll th { position: sticky; top: 0; background: var(--card); }
+
+/* はじめて使う人の案内（v0.9.0） */
+.welcome { text-align: center; padding: 24px 16px; }
+.welcome h2 { margin: 6px 0 8px; font-size: 20px; }
+.welcome p { color: var(--text2); margin: 0 auto 16px; max-width: 520px; line-height: 1.7; }
+.wl-hero { font-size: 40px; color: var(--accent); display: flex; gap: 10px; justify-content: center; }
+.btn.big { font-size: 16px; padding: 12px 22px; }
+.wl-steps { display: grid; gap: 12px; }
+.wl-steps > div { display: flex; gap: 12px; align-items: flex-start; }
+.wl-steps b { flex: none; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-bg); color: var(--accent-text); display: grid; place-items: center; font-size: 14px; }
+.wl-steps span, .wl-notes span { line-height: 1.6; }
+.wl-steps strong, .wl-notes strong { display: block; }
+.wl-notes p { display: flex; gap: 10px; margin: 0 0 12px; align-items: flex-start; }
+.wl-notes p > i { flex: none; font-size: 20px; color: var(--text3); margin-top: 2px; }
+@media (min-width: 900px) { .wl-steps { grid-template-columns: repeat(3, 1fr); } }

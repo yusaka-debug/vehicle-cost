@@ -1,5 +1,5 @@
 // データ保存・モデル・計算ロジック
-export const APP_VERSION = '0.8.0';
+export const APP_VERSION = '0.9.0';
 
 export const CATS = {
   fuel:    { label: 'ガソリン',     short: '給油',     icon: 'ti-gas-station',  color: '#BA7517' },
@@ -100,10 +100,12 @@ export function load() {
   fixCurrentVid();
 }
 
-// 標準の乗り物（JB7/FL5/MC51）が無ければ作る。updatedAt=0 なので他端末で編集済みの内容が同期で必ず勝つ
+// 標準の乗り物（JB7/FL5/MC51）は、それを使う記録があるのに設定が無いときだけ作る（v0.1 の記録・同期で届いた記録向け）。
+// 初めて使う人には作らない（最初の乗り物は自分で登録する）。updatedAt=0 なので他端末で編集済みの内容が同期で必ず勝つ
 export function ensureBuiltins() {
+  const used = new Set(state.records.filter(r => r.type !== 'settings' && !r.deleted).map(vidOf));
   for (const [id, v] of Object.entries(BUILTIN_VEHICLES)) {
-    if (!state.records.find(r => r.id === id)) {
+    if (used.has(id) && !state.records.find(r => r.id === id)) {
       state.records.push({ id, type: 'settings', extra: { ...DEFAULT_VEHICLE, ...v }, updatedAt: 0, deleted: false });
     }
   }
@@ -185,6 +187,7 @@ export function vehicles() {
     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.vehicleName.localeCompare(b.vehicleName));
 }
 export function fixCurrentVid() {
+  ensureBuiltins();
   const vs = vehicles();
   if (!vs.find(v => v.id === state.vid)) state.vid = vs[0]?.id || 'settings';
 }
