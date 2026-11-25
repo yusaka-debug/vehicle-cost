@@ -3,7 +3,7 @@
 > 引継ぎ・最新の状況は [HANDOVER.md](HANDOVER.md) を先に読む。
 
 - 現在: **v0.8.0**（愛車の写真・ホームを縦一列の愛車リストに・写真長押しでお知らせプレビュー）／v0.5.0 集計の項目別・万円表示、初度登録と車検のお知らせ／v0.4.0 交換目安パネル・記録画面の追加ボタン・ヘルプ／v0.3.0 整備記録の読み取り・添付ファイル
-- 公開: https://yusaka-debug.github.io/jb7-running-cost/ （GitHub Pages、リポジトリは public。記録データは含まない）
+- 公開: https://yusaka-debug.github.io/vehicle-cost/ （GitHub Pages、リポジトリは public。記録データは含まない）
 - 形式: PWA（ビルド不要の素の HTML/CSS/JS）。PC ブラウザと iPhone ホーム画面の両対応
 - 同期: Google スプレッドシート（Apps Script Web アプリ `gas/Code.gs`）。端末保存（localStorage）優先、変更後2秒・起動時・画面復帰時に自動同期
 - 手順書: [SETUP.md](SETUP.md)

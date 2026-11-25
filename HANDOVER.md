@@ -1,6 +1,6 @@
-# 引継ぎ — のりもの維持費（jb7-running-cost）
+# 引継ぎ — のりもの維持費（GitHub: vehicle-cost、手元のフォルダ名は jb7-running-cost のまま）
 
-最終更新: 2026-11-25 ／ 現在 **v0.9.0**（push 済み・GitHub Pages で公開中）
+最終更新: 2026-11-25 ／ 現在 **v0.9.1**（未 push。v0.9.0 まで公開中）
 
 ## いちばん大事な方針
 **PC でも携帯でも、同じデータが同じように見られること。** これを最優先に作り続ける。
@@ -43,6 +43,13 @@
 - v0.7.3 閉じるときの自動送信（`flushSync`）
 - v0.7.4 カスタム記録に購入ページのリンク（再購入）
 - v0.8.0 ローン機能（`js/loan.js`、乗り物設定 `extra.loan`）。ホームに残高・残り年数・完済予定、詳細画面に契約内容・金利推移・返済予定表・書類。変動金利の見直しは「ローン情報を編集」で金利の行と、返済予定表の残高（anchors）を追加すれば計算が合う
+
+## 公開先
+- アプリ: https://yusaka-debug.github.io/vehicle-cost/
+- リポジトリ: yusaka-debug/vehicle-cost（public）。2026-11-25 に jb7-running-cost から名前を変更
+- 旧 URL（/jb7-running-cost/）は、案内用リポジトリ yusaka-debug/jb7-running-cost の index.html で新 URL へ自動で移す
+- 端末内の保存名（localStorage の `jb7rc.*`、IndexedDB の `jb7rc-files`）は**変えない**（変えると既存のデータが読めなくなる）
+- iPhone のホーム画面アプリは URL ごとに保存場所が別。URL が変わったら追加し直して、QR で同期を設定し直す
 
 ## 友達への配布（v0.9.0〜）
 - 配り方は URL を教えるだけ（iPhone は Safari →「ホーム画面に追加」）。記録は各自の端末と各自の同期先にだけ入る

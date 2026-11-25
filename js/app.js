@@ -571,7 +571,7 @@ function renderWelcome() {
       ${standalone ? '' : `<p>${icon('ti-device-mobile')}<span><strong>スマホは「ホーム画面に追加」して使ってください。</strong>iPhone は Safari の共有ボタン →「ホーム画面に追加」。ブラウザのタブのままだと、記録が消えることがあります。</span></p>`}
       <p>${icon('ti-lock')}<span><strong>記録はこの端末の中にだけ保存されます。</strong>作った人を含め、ほかの人には見えません。</span></p>
       <p>${icon('ti-download')}<span><strong>ときどきバックアップを。</strong>機種変更などに備えて、設定 →「バックアップ（JSON）」で書き出しておくと安心です。</span></p>
-      <p>${icon('ti-refresh')}<span><strong>スマホと PC で同じ記録を見たいときは</strong>、自分の Google アカウントに同期先を作ります（任意）。手順は <a href="https://github.com/yusaka-debug/jb7-running-cost/blob/main/SETUP.md" target="_blank" rel="noopener">SETUP.md</a>。</span></p>
+      <p>${icon('ti-refresh')}<span><strong>スマホと PC で同じ記録を見たいときは</strong>、自分の Google アカウントに同期先を作ります（任意）。手順は <a href="https://github.com/yusaka-debug/vehicle-cost/blob/main/SETUP.md" target="_blank" rel="noopener">SETUP.md</a>。</span></p>
       <div class="btn-row"><button class="btn" data-act="welcome-settings">${icon('ti-settings')}同期の設定・バックアップから復元</button>
         <button class="btn" data-act="go-help">${icon('ti-help-circle')}ヘルプ</button></div>
     </div>`;
