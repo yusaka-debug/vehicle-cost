@@ -205,9 +205,12 @@ function subLine(r, fs) {
   return parts.join(' · ');
 }
 
+// 名前が空の記録（メモだけ・何も入れずに保存したもの）の見出し
+const recTitle = r => r.title || (r.note ? r.note.split('\n')[0].slice(0, 40) : '（名前なし）');
+
 function tlItem(r, fs) {
   const c = CATS[r.type];
-  const title = r.type === 'fuel' ? `給油${r.liters ? ' ' + num(r.liters, 2) + 'L' : ''}` : r.title;
+  const title = r.type === 'fuel' ? `給油${r.liters ? ' ' + num(r.liters, 2) + 'L' : ''}` : recTitle(r);
   const badges = [];
   if (r.type === 'fuel' && r.full === false) badges.push('継ぎ足し');
   if (r.extra?.expr) badges.push(h(r.extra.expr));
@@ -821,7 +824,7 @@ function openForm(type, rec = null, opts = {}) {
       ${amountField('価格（円）')}<div class="field"><label>リンク</label><input name="link" type="url" value="${h(r.extra?.link)}"></div>${noteField()}`,
   };
 
-  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">
+  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${sheetClose}
     <h2>${isNew ? '記録を追加' : CATS[type].label + 'を編集'}</h2>
     ${isNew && !opts.lockType ? `<div class="seg">${Object.entries(CATS).map(([k, c]) => `<button type="button" style="--c:${c.color}" class="${k === type ? 'active' : ''}" data-type="${k}">${icon(c.icon)}${c.short}</button>`).join('')}</div>` : ''}
     <form id="rec-form" novalidate>${bodies[type]()}
@@ -993,7 +996,7 @@ function openForm(type, rec = null, opts = {}) {
       return;
     }
     if (t.dataset.act === 'delete') {
-      if (confirm(`「${r.title || CATS[type].label}」を削除しますか？${origFiles.length ? '\n添付ファイルも削除されます。' : ''}`)) {
+      if (confirm(`「${r.title || r.note?.split('\n')[0].slice(0, 40) || CATS[type].label}」を削除しますか？${origFiles.length ? '\n添付ファイルも削除されます。' : ''}`)) {
         remove(r.id); discardFiles([...origFiles, ...added]); saved = true; closeForm(); changed(); toast('削除しました');
       }
     }
@@ -1007,8 +1010,8 @@ function openForm(type, rec = null, opts = {}) {
     if (Number.isNaN(amt.value)) ok = err('amount', '数字か計算式（例: 13800+1290）で入力してください');
     const out = { ...r, type, amount: Number.isNaN(amt.value) ? 0 : amt.value, note: form.note?.value.trim() ?? '', extra: { ...(r.extra || {}) } };
     if (amt.expr) out.extra.expr = amt.expr; else delete out.extra.expr;
-    if (form.title) { out.title = form.title.value.trim(); if (!out.title) ok = err('title', '名前を入力してください'); }
-    if (form.date) out.date = form.date.value;
+    if (form.title) out.title = form.title.value.trim();
+    if (form.date) out.date = form.date.value || (type === 'plan' ? '' : today());
     if (form.group) out.group = form.group.value.trim();
     if (form.odo) {
       const v = form.odo.value.replace(/[,\s]/g, '');
@@ -1017,11 +1020,10 @@ function openForm(type, rec = null, opts = {}) {
     }
     if (type === 'fuel') {
       out.title = '給油';
-      out.liters = form.liters.value ? Number(form.liters.value) : null;
+      const lv = form.liters.value.replace(/[,\s]/g, '');
+      out.liters = lv ? Number(lv) : null;
+      if (lv && !Number.isFinite(out.liters)) ok = err('liters', '数字で入力してください');
       out.full = form.full.checked;
-      if (!out.date) ok = err('date', '給油日を入力してください');
-      if (!out.odo) ok = err('odo', 'ODO を入力してください（距離・燃費の計算に使います）');
-      if (!out.liters || !Number.isFinite(out.liters)) ok = err('liters', '給油量を入力してください');
     }
     if (type === 'plan') Object.assign(out.extra, { genre: form.genre.value.trim(), maker: form.maker.value.trim(), link: form.link.value.trim() });
     if (type === 'custom') { const l = form.link.value.trim(); if (l) out.extra.link = l; else delete out.extra.link; }
@@ -1042,6 +1044,7 @@ function openForm(type, rec = null, opts = {}) {
 let formReceiptHandler = null;
 let formFileHandler = null;
 let formCleanup = null;
+const sheetClose = `<button type="button" class="sheet-x" data-act="close" aria-label="閉じる">${'<i class="ti ti-x" aria-hidden="true"></i>'}</button>`;
 function closeForm() {
   formReceiptHandler = null; formFileHandler = null;
   if (formCleanup) { const c = formCleanup; formCleanup = null; c(); }
@@ -1116,7 +1119,7 @@ $main.addEventListener('click', async e => {
     if (a === 'del-plan') {
       e.stopPropagation();
       const p = state.records.find(x => x.id === act.dataset.id);
-      if (p && confirm(`「${p.title || 'カスタム計画'}」を削除しますか？`)) { remove(p.id); changed(); toast('削除しました'); }
+      if (p && confirm(`「${recTitle(p)}」を削除しますか？`)) { remove(p.id); changed(); toast('削除しました'); }
       return;
     }
     if (a === 'add') return openForm(ui.view === 'records' && ui.cat !== 'all' ? ui.cat : 'fuel');
@@ -1342,7 +1345,7 @@ function openLoanForm() {
   const rateRow = (r = {}) => `<div class="rate-row"><input name="r_from" inputmode="numeric" placeholder="第◯回から" value="${h(r.fromNo ?? '')}"><input name="r_rate" inputmode="decimal" placeholder="年利%" value="${h(r.rate ?? '')}"><input name="r_pay" inputmode="numeric" placeholder="毎月の返済額" value="${h(r.payment ?? '')}"><input name="r_note" placeholder="メモ" value="${h(r.note ?? '')}"><button type="button" class="icon-btn" data-del-row aria-label="削除">${icon('ti-x')}</button></div>`;
   const ancRow = (r = {}) => `<div class="rate-row anc"><input name="a_no" inputmode="numeric" placeholder="第◯回" value="${h(r.no ?? '')}"><input name="a_bal" inputmode="numeric" placeholder="その回の返済後の残高" value="${h(r.balance ?? '')}"><input name="a_note" placeholder="メモ" value="${h(r.note ?? '')}"><button type="button" class="icon-btn" data-del-row aria-label="削除">${icon('ti-x')}</button></div>`;
   const f = (name, label, v, attrs = '') => `<div class="field"><label>${label}</label><input name="${name}" value="${h(v ?? '')}" ${attrs}>${attrs.includes('type="date"') ? warekiHint(v) : ''}</div>`;
-  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h2>${h(s.vehicleName)} のローン</h2>
+  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${sheetClose}<h2>${h(s.vehicleName)} のローン</h2>
     <form id="loan-form" novalidate>
       <div class="two">${f('lender', '金融機関', L.lender)}${f('product', '商品名', L.product)}</div>
       <div class="two">${f('amount', '融資額（円）', L.amount, 'inputmode="numeric"')}${f('count', '返済回数', L.count, 'inputmode="numeric"')}</div>
@@ -1390,7 +1393,7 @@ function openLoanForm() {
 // ---------- 乗り物の追加 ----------
 function openVehicleForm() {
   const first = !vehicles().length;
-  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h2>${first ? '最初の乗り物を登録' : '乗り物を追加'}</h2>
+  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${sheetClose}<h2>${first ? '最初の乗り物を登録' : '乗り物を追加'}</h2>
     <form id="veh-form" novalidate>
       <div class="field"><label>名前</label><input name="name" placeholder="例: シビック、N-BOX、CB250R"><div class="err" data-err="name"></div></div>
       <div class="field"><label>種類</label><select name="kind"><option value="car">車</option><option value="bike">バイク</option></select></div>
@@ -1403,8 +1406,7 @@ function openVehicleForm() {
   f.oninput = () => { $sheet.querySelector('[data-err=name]').textContent = ''; };
   f.onsubmit = e => {
     e.preventDefault();
-    const name = f.elements.name.value.trim();
-    if (!name) { $sheet.querySelector('[data-err=name]').textContent = '名前を入力してください'; return; }
+    const name = f.elements.name.value.trim() || (f.elements.kind.value === 'bike' ? 'バイク' : '車');
     const id = addVehicle(name, f.elements.kind.value);
     setVehicle(id);
     const odo = Number(String(f.elements.odo.value).replace(/[,\s]/g, ''));

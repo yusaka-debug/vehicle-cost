@@ -392,3 +392,7 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .wl-notes p { display: flex; gap: 10px; margin: 0 0 12px; align-items: flex-start; }
 .wl-notes p > i { flex: none; font-size: 20px; color: var(--text3); margin-top: 2px; }
 @media (min-width: 900px) { .wl-steps { grid-template-columns: repeat(3, 1fr); } }
+
+/* 入力画面の右上の「閉じる」（v0.9.2） */
+.sheet-x { position: sticky; top: 0; float: right; margin: -6px -8px 0 0; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--bg); color: var(--text2); font-size: 22px; display: grid; place-items: center; cursor: pointer; z-index: 2; }
+.sheet-x:hover, .sheet-x:focus-visible { background: var(--line); }
