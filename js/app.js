@@ -574,6 +574,7 @@ function renderWelcome() {
       ${standalone ? '' : `<p>${icon('ti-device-mobile')}<span><strong>スマホは「ホーム画面に追加」して使ってください。</strong>iPhone は Safari の共有ボタン →「ホーム画面に追加」。ブラウザのタブのままだと、記録が消えることがあります。</span></p>`}
       <p>${icon('ti-lock')}<span><strong>記録はこの端末の中にだけ保存されます。</strong>作った人を含め、ほかの人には見えません。</span></p>
       <p>${icon('ti-download')}<span><strong>ときどきバックアップを。</strong>機種変更などに備えて、設定 →「バックアップ（JSON）」で書き出しておくと安心です。</span></p>
+      <p>${icon('ti-notes-off')}<span><strong>カード番号・口座番号・パスワードは書かない。</strong>メモ欄や添付には入れないでください。スマホ・PC には画面ロックを。</span></p>
       <p>${icon('ti-refresh')}<span><strong>スマホと PC で同じ記録を見たいときは</strong>、自分の Google アカウントに同期先を作ります（任意）。手順は <a href="https://github.com/yusaka-debug/vehicle-cost/blob/main/SETUP.md" target="_blank" rel="noopener">SETUP.md</a>。</span></p>
       <div class="btn-row"><button class="btn" data-act="welcome-settings">${icon('ti-settings')}同期の設定・バックアップから復元</button>
         <button class="btn" data-act="go-help">${icon('ti-help-circle')}ヘルプ</button></div>
@@ -758,6 +759,7 @@ function renderSettings() {
         <button class="btn" data-act="sync-qr">${icon('ti-qrcode')}QRコードを表示（ほかの端末へ設定を渡す）</button>
         <button class="btn" data-act="sync-scan">${icon('ti-scan')}QRコードを読み取って設定</button>
       </div>
+      <div class="sync-safe">${icon('ti-shield-lock')}<span><b>QR・URL・合言葉は誰にも渡さないでください。</b>この2つがあれば、だれでも記録を読み書きできます。漏れたかもと思ったら合言葉を変えてください。<button class="link-btn" data-act="help-safe">安全に使うために</button></span></div>
       <div class="tiny" style="margin-top:8px">設定済みの端末（PC）で QR コードを表示し、iPhone のホーム画面のアイコンから開いたアプリで「QRコードを読み取って設定」を押してカメラを向けると、設定が入ります。設定方法はリポジトリの SETUP.md を参照。</div>
     </div>
 
@@ -1173,6 +1175,7 @@ $main.addEventListener('click', async e => {
     if (a === 'add-vehicle') return openVehicleForm();
     if (a === 'welcome-settings') return go('settings');
     if (a === 'go-help') return go('help');
+    if (a === 'help-safe') { go('help'); requestAnimationFrame(() => document.getElementById('h-safe')?.scrollIntoView({ block: 'start' })); return; }
     if (a === 'delete-vehicle') {
       const s = settings();
       const n = active().length;

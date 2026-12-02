@@ -391,6 +391,14 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .wl-steps strong, .wl-notes strong { display: block; }
 .wl-notes p { display: flex; gap: 10px; margin: 0 0 12px; align-items: flex-start; }
 .wl-notes p > i { flex: none; font-size: 20px; color: var(--text3); margin-top: 2px; }
+/* 安全に使うための注意 */
+.safety p { display: flex; gap: 10px; margin: 0 0 12px; align-items: flex-start; }
+.safety p > i { flex: none; font-size: 20px; color: var(--text3); margin-top: 3px; }
+.safety strong { display: block; color: var(--text); }
+.sync-safe { display: flex; gap: 8px; align-items: flex-start; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--card2); font-size: 13px; line-height: 1.6; color: var(--text2); }
+.sync-safe > i { flex: none; font-size: 18px; margin-top: 1px; color: var(--text3); }
+.sync-safe b { color: var(--text); }
+.link-btn { border: 0; background: none; padding: 0; margin-left: 4px; color: var(--accent-text); text-decoration: underline; font: inherit; cursor: pointer; }
 @media (min-width: 900px) { .wl-steps { grid-template-columns: repeat(3, 1fr); } }
 
 /* 入力画面の右上の「閉じる」（v0.9.2） */

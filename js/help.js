@@ -17,8 +17,19 @@ const TOC = [
   ['h-fuel', '燃費の計算', 'ti-gas-station'],
   ['h-read', 'レシート・整備記録の読み取り', 'ti-scan'],
   ['h-words', '用語・表示の意味', 'ti-book'],
+  ['h-safe', '安全に使うために', 'ti-shield-lock'],
   ['h-faq', 'こんなときは', 'ti-help-circle'],
 ];
+
+// 安全に使うための注意（ヘルプ・同期設定・はじめての案内で共通）
+export const SAFETY = [
+  ['ti-qrcode', '同期の QR・URL・合言葉は誰にも渡さない', 'QR には同期先の URL と合言葉が入っています。この2つがあれば、だれでも記録を読んだり書き換えたりできます。家族や友達にも渡さず、QR の写真やスクショも共有しないでください。'],
+  ['ti-key', '合言葉はサイコロボタンで作る', '設定の合言葉の横のサイコロで作った長い値なら、当てずっぽうで破られる心配はまずありません。短い言葉を自分で付けた場合は作り直してください。'],
+  ['ti-refresh-alert', '漏れたかも、と思ったら合言葉を変える', '同期先の Apps Script の「スクリプト プロパティ」で TOKEN を新しい値に変え、各端末でも合言葉を入れ直す（QR で設定し直す）と、古い合言葉は使えなくなります。'],
+  ['ti-device-mobile', 'スマホ・PC には画面ロックを', 'このアプリには暗証番号がありません。端末のロックが外れていると、だれでも開いて見られます。'],
+  ['ti-notes-off', 'カード番号・口座番号・パスワードは書かない', 'メモ欄や添付ファイルに、カード番号、口座番号、各種のパスワードは入れないでください。'],
+];
+const safetyHtml = () => `<div class="safety">${SAFETY.map(([ic, t, d]) => `<p><i class="ti ${ic}" aria-hidden="true"></i><span><strong>${t}</strong>${d}</span></p>`).join('')}</div>`;
 
 export function helpHtml() {
   const store = svg(640, 290, `
@@ -146,6 +157,10 @@ export function helpHtml() {
     <div class="card"><dl class="words">${words.map(([t, d]) => `<dt>${t}</dt><dd>${d}</dd>`).join('')}</dl>
       <h3 style="margin-top:14px">右上の同期の表示</h3>
       <dl class="words">${pills.map(([ic, t, d]) => `<dt><i class="ti ${ic}"></i> ${t}</dt><dd>${d}</dd>`).join('')}</dl></div>
+
+    <h2 id="h-safe">安全に使うために</h2>
+    <div class="card">${safetyHtml()}
+      <p class="tiny">通信はすべて暗号化（https）されています。記録はこの端末と、自分の Google アカウントの同期先にだけ入り、アプリを作った人を含めてほかの人には見えません。</p></div>
 
     <h2 id="h-faq">こんなときは</h2>
     <div class="card">${faq.map(([q, a]) => `<details class="faq"><summary>${q}</summary><p>${a}</p></details>`).join('')}</div>
