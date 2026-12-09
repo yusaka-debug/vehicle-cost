@@ -27,10 +27,35 @@ async function getWorker() {
   return workerPromise;
 }
 
+// HEIC/HEIF を JPEG に変換（PC の Chrome・Edge は HEIC を表示できないため）
+const HEIC_URL = 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js';
+let heicPromise = null;
+export const isHeic = f => /image\/hei[cf]/i.test(f.type || '') || /\.hei[cf]$/i.test(f.name || '');
+function loadHeic() {
+  if (window.heic2any) return Promise.resolve(window.heic2any);
+  heicPromise ??= new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = HEIC_URL;
+    s.onload = () => resolve(window.heic2any);
+    s.onerror = () => { heicPromise = null; reject(new Error('HEIC を変換する部品を取得できません（初回はオンラインが必要です）')); };
+    document.head.appendChild(s);
+  });
+  return heicPromise;
+}
+export async function heicToJpeg(file) {
+  const conv = await loadHeic();
+  let out = await conv({ blob: file, toType: 'image/jpeg', quality: 0.9 });
+  if (Array.isArray(out)) out = out[0];   // 連写などで複数入っているときは1枚目
+  return out;
+}
+
 // 画像ファイルを最大 maxSide px の canvas に描く
 export async function fileToCanvas(file, maxSide = 2000, minSide = 0) {
-  const bmp = await createImageBitmap(file).catch(() => null);
-  let img = bmp;
+  let img = await createImageBitmap(file).catch(() => null);
+  if (!img && isHeic(file)) {
+    const jpg = await heicToJpeg(file).catch(e => { throw new Error('HEIC の写真を変換できませんでした: ' + (e?.message || e)); });
+    img = await createImageBitmap(jpg).catch(() => null);
+  }
   if (!img) {
     img = await new Promise((resolve, reject) => {
       const el = new Image();

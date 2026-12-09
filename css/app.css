@@ -170,6 +170,9 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .att-ph-open img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .att-ph-del { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; display: grid; place-items: center; padding: 0; }
 .att-count:empty { display: none; }
+.att-drop { display: none; margin-top: 8px; padding: 10px 12px; border: 1.5px dashed var(--line); border-radius: 10px; font-size: 12px; color: var(--text3); align-items: center; gap: 8px; }
+.att-drop .ti { font-size: 18px; flex: none; }
+@media (hover: hover) and (pointer: fine) { .att-drop { display: flex; } }
 .att-count { margin: 4px 0 0; }
 /* 一覧の写真 */
 .tl-photos { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }

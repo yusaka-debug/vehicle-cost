@@ -856,7 +856,8 @@ function openForm(type, rec = null, opts = {}) {
           <label class="btn">${icon('ti-photo-plus')}写真を追加（複数選べます）<input type="file" accept="image/*" multiple data-attach hidden></label>
           <label class="btn">${icon('ti-camera')}撮影して追加<input type="file" accept="image/*" capture="environment" data-attach hidden></label>
           <label class="btn">${icon('ti-paperclip')}PDF・ファイル<input type="file" accept="application/pdf,image/*" multiple data-attach hidden></label>
-        </div><div class="tiny att-count" id="att-count"></div><div class="err" data-err="files"></div></div>` : ''}
+        </div><div class="att-drop">${icon('ti-file-upload')}PC はここ（画面のどこでも）に写真・PDF をまとめてドロップできます。HEIC は JPEG に変換します</div>
+        <div class="tiny att-count" id="att-count"></div><div class="err" data-err="files"></div></div>` : ''}
       <div class="btn-row" style="margin-top:6px">
         ${!isNew ? `<button type="button" class="btn danger" data-act="delete">${icon('ti-trash')}削除</button>` : ''}
         <span style="flex:1"></span>
@@ -991,10 +992,12 @@ function openForm(type, rec = null, opts = {}) {
   if (opts.docFile) runDoc(opts.docFile);
 
   formReceiptHandler = type === 'fuel' ? runReceipt : null;
-  formFileHandler = type === 'plan' ? null : file => {
-    if (type === 'fuel' && isImage(file)) return runReceipt(file);
-    if (type === 'maint') return runDoc(file);
-    return addFiles([file]).then(m => { if (m.length) toast('添付しました'); });
+  formFileHandler = type === 'plan' ? null : files => {
+    files = [].concat(files);
+    // 1つだけのときは従来どおり（給油=レシート読み取り、メンテ=整備記録の読み取り）。複数ならまとめて添付
+    if (files.length === 1 && type === 'fuel' && isImage(files[0])) return runReceipt(files[0]);
+    if (files.length === 1 && type === 'maint' && isPdf(files[0])) return runDoc(files[0]);
+    return addFiles(files).then(m => { if (m.length) toast(m.length > 1 ? `${m.length}件を添付しました` : '添付しました'); });
   };
   formCleanup = () => {
     closed = true;
@@ -1467,9 +1470,15 @@ window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth 
 window.addEventListener('drop', async e => {
   if (!hasFiles(e)) return;
   e.preventDefault(); dragDepth = 0; $drop.hidden = true;
-  const file = e.dataTransfer.files[0];
-  if (!file) return;
-  await handleFile(file);
+  const files = [...e.dataTransfer.files];
+  if (!files.length) return;
+  const media = files.filter(f => isPdf(f) || isImage(f));
+  if (media.length > 1) {   // 写真・PDF を複数
+    if (formFileHandler && !$sheet.hidden) return formFileHandler(media);
+    toast('記録の入力画面を開いてからドロップすると、まとめて添付できます', 3500);
+    return;
+  }
+  await handleFile(files[0]);
 });
 async function handleFile(file) {
   const name = file.name.toLowerCase();

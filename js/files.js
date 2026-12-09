@@ -42,7 +42,7 @@ export async function storeFile(file, maxSide = 2000) {
     const c = await fileToCanvas(file, maxSide);
     blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
     mime = 'image/jpeg';
-    name = name.replace(/\.(heic|heif|png|webp)$/i, '.jpg');
+    name = /\.\w+$/.test(name) ? name.replace(/\.(heic|heif|png|webp|jpeg)$/i, '.jpg') : name + '.jpg';
   } else {
     throw new Error('PDF か写真を選んでください');
   }
