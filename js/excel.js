@@ -158,9 +158,29 @@ export function exportJSON() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
+// 追加用のファイル（mode: 'add'）か。今の記録は消さずに足すだけ
+export function jsonAddInfo(text) {
+  try {
+    const d = JSON.parse(text);
+    if (d && d.mode === 'add' && Array.isArray(d.records)) return { count: d.records.length, label: String(d.label || '') };
+  } catch { /* 下で形式エラーを出す */ }
+  return null;
+}
+
 export function importJSON(text) {
   const data = JSON.parse(text);
   if (!Array.isArray(data.records)) throw new Error('バックアップファイルの形式が違います');
+  if (data.mode === 'add') {   // 同じ id の記録があれば上書き（2回取り込んでも増えない）
+    const now = Date.now();
+    for (const r of data.records) {
+      if (!r || !r.id || r.type === 'settings') continue;
+      const rec = { ...r, deleted: false, updatedAt: now };
+      const i = state.records.findIndex(x => x.id === rec.id);
+      if (i >= 0) state.records[i] = rec; else state.records.push(rec);
+    }
+    save();
+    return;
+  }
   const now = Date.now();
   for (const r of active(null, '*')) { r.deleted = true; r.updatedAt = now; }
   for (const r of data.records) {

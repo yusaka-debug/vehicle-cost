@@ -11,7 +11,7 @@ import { readMaintDoc } from './docread.js';
 import { helpHtml } from './help.js';
 import { loanSchedule, loanStatus, manYen } from './loan.js';
 import { syncLink, parseSyncLink, qrSvg, readQrFromFile, scanWithCamera, cameraAvailable } from './syncqr.js';
-import { parseWorkbook, applyImport, exportWorkbook, exportJSON, importJSON } from './excel.js';
+import { parseWorkbook, applyImport, exportWorkbook, exportJSON, importJSON, jsonAddInfo } from './excel.js';
 
 const $main = document.getElementById('main');
 const $sheet = document.getElementById('sheet');
@@ -1188,8 +1188,9 @@ $main.addEventListener('click', async e => {
     if (a === 'import-json') {
       const f = await pickFile('.json,application/json');
       if (!f) return;
-      if (!confirm('今の記録をバックアップの内容で置き換えますか？')) return;
-      try { importJSON(await f.text()); fixCurrentVid(); changed(); toast('復元しました'); } catch (err) { alert('復元できませんでした: ' + err.message); }
+      const text = await f.text(), add = jsonAddInfo(text);
+      if (!confirm(add ? `${add.label || f.name}\n記録を ${add.count}件 追加します（今の記録はそのまま）。よろしいですか？` : '今の記録をバックアップの内容で置き換えますか？')) return;
+      try { importJSON(text); fixCurrentVid(); changed(); toast(add ? `${add.count}件を追加しました` : '復元しました'); } catch (err) { alert('復元できませんでした: ' + err.message); }
       return;
     }
     if (a === 'open-loan') { if (act.dataset.loanVid) setVehicle(act.dataset.loanVid); return go('loan'); }
@@ -1437,8 +1438,9 @@ async function handleFile(file) {
   const name = file.name.toLowerCase();
   if (/\.(xlsx|xlsm)$/.test(name)) { closeForm(); return importXlsx(file); }
   if (/\.json$/.test(name)) {
-    if (!confirm(`「${file.name}」の内容で、今の記録をすべて置き換えますか？`)) return;
-    try { importJSON(await file.text()); fixCurrentVid(); changed(); toast('復元しました'); } catch (err) { alert('復元できませんでした: ' + err.message); }
+    const text = await file.text(), add = jsonAddInfo(text);
+    if (!confirm(add ? `${add.label || file.name}\n記録を ${add.count}件 追加します（今の記録はそのまま）。よろしいですか？` : `「${file.name}」の内容で、今の記録をすべて置き換えますか？`)) return;
+    try { importJSON(text); fixCurrentVid(); changed(); toast(add ? `${add.count}件を追加しました` : '復元しました'); } catch (err) { alert('復元できませんでした: ' + err.message); }
     return;
   }
   const pdf = isPdf(file), img = isImage(file);
