@@ -214,7 +214,9 @@ function tlItem(r, fs) {
   const badges = [];
   if (r.type === 'fuel' && r.full === false) badges.push('継ぎ足し');
   if (r.extra?.expr) badges.push(h(r.extra.expr));
-  if (r.extra?.files?.length) badges.push(`${icon('ti-paperclip')}${r.extra.files.length}`);
+  const photos = (r.extra?.files || []).filter(f => f.mime?.startsWith('image/'));
+  const others = (r.extra?.files || []).length - photos.length;
+  if (others) badges.push(`${icon('ti-paperclip')}${others}`);
   let plan = '';
   if (r.type === 'plan') {
     const meta = [r.extra?.genre, r.extra?.maker].filter(Boolean).join(' · ');
@@ -226,7 +228,24 @@ function tlItem(r, fs) {
     ${r.type === 'plan' ? plan : `<div class="s">${h(subLine(r, fs))}</div>`}
     ${r.type === 'custom' && /^https?:\/\//.test(r.extra?.link || '') ? `<div class="s"><a href="${h(r.extra.link)}" target="_blank" rel="noopener" data-stop>${icon('ti-shopping-cart')} 購入ページを開く（再購入）</a></div>` : ''}
     ${r.note ? `<div class="n">${h(r.note)}</div>` : ''}
+    ${photos.length ? `<div class="tl-photos">${photos.slice(0, 6).map((f, i) => `<button type="button" class="tl-photo" data-act="tl-photo" data-rec="${h(r.id)}" data-id="${h(f.id)}" aria-label="写真を開く">
+      <img alt="" data-thumb="${h(f.id)}">${i === 5 && photos.length > 6 ? `<span class="more">+${photos.length - 6}</span>` : ''}</button>`).join('')}</div>` : ''}
   </div>`;
+}
+
+// 一覧の写真サムネイル（この端末にある写真だけ。無ければアイコンのまま）
+const thumbUrlCache = new Map();
+function hydrateThumbs(root) {
+  root.querySelectorAll('.tl-photo img[data-thumb]:not([src])').forEach(async img => {
+    const id = img.dataset.thumb;
+    let url = thumbUrlCache.get(id);
+    if (!url) {
+      const blob = await getBlob(id).catch(() => null);
+      if (!blob) { img.closest('.tl-photo')?.classList.add('nolocal'); return; }
+      url = URL.createObjectURL(blob); thumbUrlCache.set(id, url);
+    }
+    img.src = url;
+  });
 }
 
 function sortRecords(list) {
@@ -830,12 +849,14 @@ function openForm(type, rec = null, opts = {}) {
     <h2>${isNew ? '記録を追加' : CATS[type].label + 'を編集'}</h2>
     ${isNew && !opts.lockType ? `<div class="seg">${Object.entries(CATS).map(([k, c]) => `<button type="button" style="--c:${c.color}" class="${k === type ? 'active' : ''}" data-type="${k}">${icon(c.icon)}${c.short}</button>`).join('')}</div>` : ''}
     <form id="rec-form" novalidate>${bodies[type]()}
-      ${type !== 'plan' ? `<div class="field"><label>添付（PDF・写真）</label>
+      ${type !== 'plan' ? `<div class="field"><label>写真・添付（何枚でも）</label>
+        <div class="att-photos" id="att-photos"></div>
         <div class="att-list" id="att-list"></div>
         <div class="btn-row">
-          <label class="btn">${icon('ti-paperclip')}ファイルを添付<input type="file" accept="application/pdf,image/*" multiple data-attach hidden></label>
-          <label class="btn">${icon('ti-camera')}撮影して添付<input type="file" accept="image/*" capture="environment" data-attach hidden></label>
-        </div><div class="err" data-err="files"></div></div>` : ''}
+          <label class="btn">${icon('ti-photo-plus')}写真を追加（複数選べます）<input type="file" accept="image/*" multiple data-attach hidden></label>
+          <label class="btn">${icon('ti-camera')}撮影して追加<input type="file" accept="image/*" capture="environment" data-attach hidden></label>
+          <label class="btn">${icon('ti-paperclip')}PDF・ファイル<input type="file" accept="application/pdf,image/*" multiple data-attach hidden></label>
+        </div><div class="tiny att-count" id="att-count"></div><div class="err" data-err="files"></div></div>` : ''}
       <div class="btn-row" style="margin-top:6px">
         ${!isNew ? `<button type="button" class="btn danger" data-act="delete">${icon('ti-trash')}削除</button>` : ''}
         <span style="flex:1"></span>
@@ -899,13 +920,21 @@ function openForm(type, rec = null, opts = {}) {
   const renderAtt = async () => {
     const box = $sheet.querySelector('#att-list');
     if (!box) return;
-    box.innerHTML = att.map(f => `<div class="att" data-file="${h(f.id)}">
+    const pbox = $sheet.querySelector('#att-photos');
+    const isImg = f => f.mime?.startsWith('image/');
+    const nImg = att.filter(isImg).length, nOther = att.length - nImg;
+    const cnt = $sheet.querySelector('#att-count');
+    if (cnt) cnt.textContent = att.length ? [nImg ? `写真 ${nImg}枚` : '', nOther ? `ファイル ${nOther}件` : ''].filter(Boolean).join('・') + (storing ? '（保存中…）' : '') : (storing ? '保存中…' : '');
+    pbox.innerHTML = att.filter(isImg).map(f => `<div class="att-ph">
+      <button type="button" class="att-ph-open" data-act="open-file" data-id="${h(f.id)}" title="開く"><img alt="" data-thumb="${h(f.id)}"></button>
+      <button type="button" class="att-ph-del" data-act="del-file" data-id="${h(f.id)}" aria-label="写真を外す">${icon('ti-x')}</button></div>`).join('');
+    box.innerHTML = att.filter(f => !isImg(f)).map(f => `<div class="att" data-file="${h(f.id)}">
       <button type="button" class="att-open" data-act="open-file" data-id="${h(f.id)}" title="開く">
         ${f.mime?.startsWith('image/') ? `<img alt="" data-thumb="${h(f.id)}">` : icon(f.mime === 'application/pdf' ? 'ti-file-type-pdf' : 'ti-file')}
         <span><span class="att-name">${h(f.name)}</span><span class="tiny">${fmtSize(f.size || 0)}${f.driveId ? ' · ドライブ保存済' : ''}</span></span>
       </button>
       <button type="button" class="att-del" data-act="del-file" data-id="${h(f.id)}" aria-label="添付を外す">${icon('ti-x')}</button></div>`).join('');
-    for (const img of box.querySelectorAll('img[data-thumb]')) {
+    for (const img of pbox.querySelectorAll('img[data-thumb]')) {
       const blob = await getBlob(img.dataset.thumb).catch(() => null);
       if (blob) { const u = URL.createObjectURL(blob); thumbUrls.push(u); img.src = u; } else img.replaceWith(Object.assign(document.createElement('i'), { className: 'ti ti-photo' }));
     }
@@ -914,14 +943,16 @@ function openForm(type, rec = null, opts = {}) {
     const errEl = $sheet.querySelector('[data-err=files]');
     if (errEl) errEl.textContent = '';
     const metas = [];
+    storing += files.length;
+    if (files.length > 1) { const cnt = $sheet.querySelector('#att-count'); if (cnt) cnt.textContent = `${files.length}枚を保存中…`; }
     for (const file of files) {
-      storing++;
       try {
         const m = await storeFile(file);
         if (closed) { if (!saved) delBlob(m.id).catch(() => {}); continue; }   // 保存中にフォームが閉じられた
         added.push(m); att.push(m); metas.push(m);
       } catch (err) { if (errEl) errEl.textContent = err.message; }
       finally { storing--; }
+      if (files.length > 1) renderAtt();   // 1枚ずつ見えるように
     }
     renderAtt();
     return metas;
@@ -1172,6 +1203,12 @@ $main.addEventListener('click', async e => {
     if (a === 'import-xlsx') return importXlsx();
     if (a === 'receipt-camera') return openForm('fuel', null, { lockType: true, openCamera: true });
     if (a === 'add-fuel') return openForm('fuel', null, { lockType: true });
+    if (a === 'tl-photo') {
+      e.stopPropagation();
+      const f = state.records.find(x => x.id === act.dataset.rec)?.extra?.files?.find(x => x.id === act.dataset.id);
+      if (f) openAttachment(f);
+      return;
+    }
     if (a === 'add-vehicle') return openVehicleForm();
     if (a === 'welcome-settings') return go('settings');
     if (a === 'go-help') return go('help');
@@ -1470,6 +1507,7 @@ function render() {
     [...$main.querySelectorAll('.sec-title')].filter(t => t.textContent.includes('メンテ時期')).forEach(t => { t.nextElementSibling?.remove(); t.remove(); });
   }
   hydratePhotos($main);
+  hydrateThumbs($main);
 }
 
 onSyncChange(() => {

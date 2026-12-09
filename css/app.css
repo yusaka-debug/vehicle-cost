@@ -162,6 +162,22 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .att-open > span { min-width: 0; display: flex; flex-direction: column; }
 .att-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .att-del { border: 0; background: none; color: var(--text3); font-size: 18px; padding: 8px; }
+/* 入力画面の写真（何枚でも） */
+.att-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.att-photos:empty { display: none; }
+.att-ph { position: relative; aspect-ratio: 1; }
+.att-ph-open { width: 100%; height: 100%; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card2); display: grid; place-items: center; color: var(--text3); font-size: 26px; }
+.att-ph-open img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.att-ph-del { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; display: grid; place-items: center; padding: 0; }
+.att-count:empty { display: none; }
+.att-count { margin: 4px 0 0; }
+/* 一覧の写真 */
+.tl-photos { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.tl-photo { position: relative; width: 56px; height: 56px; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--card2); }
+.tl-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tl-photo img:not([src]) { display: none; }
+.tl-photo.nolocal::before { content: ''; position: absolute; inset: 0; background: center / 22px no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Ccircle cx='9' cy='10' r='2'/%3E%3Cpath d='M21 17l-5-5-8 7'/%3E%3C/svg%3E"); }
+.tl-photo .more { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.5); color: #fff; font-weight: 600; font-size: 14px; }
 .viewer { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.88); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom)); }
 .viewer img { max-width: 100%; max-height: calc(100% - 60px); object-fit: contain; border-radius: 6px; }
 .viewer-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: #fff; max-width: 100%; }
