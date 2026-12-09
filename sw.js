@@ -1,6 +1,6 @@
 // オフライン用 Service Worker。アプリを更新したら VERSION を上げる
-const VERSION = 'jb7rc-0.9.6';
-const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/sync.js', 'js/excel.js', 'js/receipt.js', 'js/files.js', 'js/docread.js', 'js/help.js', 'js/syncqr.js', 'js/loan.js',
+const VERSION = 'jb7rc-0.9.7';
+const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/data.js', 'js/sync.js', 'js/excel.js', 'js/receipt.js', 'js/files.js', 'js/docread.js', 'js/help.js', 'js/syncqr.js', 'js/loan.js', 'js/zip.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

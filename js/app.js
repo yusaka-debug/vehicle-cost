@@ -6,6 +6,7 @@ import {
 } from './data.js';
 import { readReceipt } from './receipt.js';
 import { syncNow, scheduleSync, flushSync, onSyncChange, syncConfigured, loadFile } from './sync.js';
+import { makeZip, safeName } from './zip.js';
 import { storeFile, delBlob, discardFiles, fmtSize, isPdf, isImage, getBlob } from './files.js';
 import { readMaintDoc } from './docread.js';
 import { helpHtml } from './help.js';
@@ -232,6 +233,38 @@ function tlItem(r, fs) {
       <img alt="" data-thumb="${h(f.id)}">${i === 5 && photos.length > 6 ? `<span class="more">+${photos.length - 6}</span>` : ''}</button>`).join('')}</div>` : ''}
   </div>`;
 }
+
+const recPhotos = r => (r.extra?.files || []).filter(f => f.mime?.startsWith('image/'));
+
+// 写真をまとめて ZIP で保存。記録ごとにフォルダ（日付_名前）を分ける
+async function downloadPhotos(recs, zipName) {
+  const items = [];
+  for (const r of recs) {
+    const ph = recPhotos(r);
+    if (!ph.length) continue;
+    const label = r.type === 'fuel' ? '給油' : recTitle(r);
+    const folder = safeName(`${r.date || '日付なし'}_${label}`);
+    ph.forEach((f, i) => items.push({ f, name: `${folder}/${String(i + 1).padStart(2, '0')}_${safeName(f.name.replace(/\.\w+$/, ''))}.jpg` }));
+  }
+  if (!items.length) { toast('保存する写真がありません'); return; }
+  const used = new Set(), entries = [], missing = [];
+  for (let i = 0; i < items.length; i++) {
+    toast(`写真を集めています… ${i + 1}/${items.length}`, 4000);
+    let name = items[i].name;
+    for (let k = 2; used.has(name); k++) name = items[i].name.replace(/\.jpg$/, `_${k}.jpg`);
+    try { entries.push({ name, blob: await loadFile(items[i].f) }); used.add(name); }
+    catch { missing.push(name); }
+  }
+  if (!entries.length) { alert('写真を取得できませんでした。同期を設定しているか、オンラインか確認してください。'); return; }
+  const blob = await makeZip(entries);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = safeName(zipName) + '.zip';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast(`${entries.length}枚を保存しました（${fmtSize(blob.size)}）${missing.length ? `。取得できなかった写真 ${missing.length}枚` : ''}`, 4000);
+}
+const ymdStamp = () => today().replace(/-/g, '');
 
 // 一覧の写真サムネイル（この端末にある写真だけ。無ければアイコンのまま）
 const thumbUrlCache = new Map();
@@ -562,6 +595,7 @@ function renderRecords() {
       <span class="h-row" style="gap:12px"><span style="font-weight:700;font-size:18px">${yen(total)}</span>
       <button class="btn primary sm" data-act="add">${icon('ti-plus')}${ui.cat === 'all' ? '記録' : CATS[ui.cat].short}を追加</button></span></div>
     ${extra}
+    ${(() => { const n = list.reduce((a, r) => a + recPhotos(r).length, 0); return n ? `<div class="h-row photo-dl"><span class="tiny">${icon('ti-photo')}${ui.cat === 'all' ? '' : CATS[ui.cat].label + 'の'}写真 ${n}枚</span><button class="btn sm" data-act="dl-photos">${icon('ti-download')}写真を一括保存（ZIP）</button></div>` : ''; })()}
     ${groups.length ? groups.map(g => `<div class="month"><span>${label(g.key)}</span><span>${yen(g.sum)}</span></div>${g.items.map(r => tlItem(r, fs)).join('')}`).join('')
       : `<div class="empty">${icon(ui.cat === 'all' ? 'ti-list' : CATS[ui.cat].icon)}<p>${ui.cat === 'all' ? '記録' : CATS[ui.cat].label}はまだありません</p><button class="btn primary" data-act="add">${icon('ti-plus')}追加する</button></div>`}
     </div><aside class="rec-aside ${ui.cat === 'maint' ? 'narrow-show' : ''}">${reminderPanel()}</aside></div>
@@ -857,7 +891,7 @@ function openForm(type, rec = null, opts = {}) {
           <label class="btn">${icon('ti-camera')}撮影して追加<input type="file" accept="image/*" capture="environment" data-attach hidden></label>
           <label class="btn">${icon('ti-paperclip')}PDF・ファイル<input type="file" accept="application/pdf,image/*" multiple data-attach hidden></label>
         </div><div class="att-drop">${icon('ti-file-upload')}PC はここ（画面のどこでも）に写真・PDF をまとめてドロップできます。HEIC は JPEG に変換します</div>
-        <div class="tiny att-count" id="att-count"></div><div class="err" data-err="files"></div></div>` : ''}
+        <div class="h-row att-foot"><div class="tiny att-count" id="att-count"></div><button type="button" class="btn sm" data-act="dl-rec-photos" hidden>${icon('ti-download')}この記録の写真を保存</button></div><div class="err" data-err="files"></div></div>` : ''}
       <div class="btn-row" style="margin-top:6px">
         ${!isNew ? `<button type="button" class="btn danger" data-act="delete">${icon('ti-trash')}削除</button>` : ''}
         <span style="flex:1"></span>
@@ -925,6 +959,8 @@ function openForm(type, rec = null, opts = {}) {
     const isImg = f => f.mime?.startsWith('image/');
     const nImg = att.filter(isImg).length, nOther = att.length - nImg;
     const cnt = $sheet.querySelector('#att-count');
+    const dlb = $sheet.querySelector('[data-act="dl-rec-photos"]');
+    if (dlb) dlb.hidden = nImg < 1;
     if (cnt) cnt.textContent = att.length ? [nImg ? `写真 ${nImg}枚` : '', nOther ? `ファイル ${nOther}件` : ''].filter(Boolean).join('・') + (storing ? '（保存中…）' : '') : (storing ? '保存中…' : '');
     pbox.innerHTML = att.filter(isImg).map(f => `<div class="att-ph">
       <button type="button" class="att-ph-open" data-act="open-file" data-id="${h(f.id)}" title="開く"><img alt="" data-thumb="${h(f.id)}"></button>
@@ -1025,6 +1061,11 @@ function openForm(type, rec = null, opts = {}) {
     }
     if (t.dataset.act === 'close') return closeForm();
     if (t.dataset.act === 'plus') { form.amount.value += '+'; form.amount.focus(); return; }
+    if (t.dataset.act === 'dl-rec-photos') {
+      const title = type === 'fuel' ? '給油' : (form.title?.value.trim() || r.title || CATS[type].label);
+      downloadPhotos([{ ...r, type, date: form.date?.value || r.date, title, extra: { ...r.extra, files: att } }], `${form.date?.value || r.date || '日付なし'}_${title}_写真`);
+      return;
+    }
     if (t.dataset.act === 'open-file') { const f = att.find(x => x.id === t.dataset.id); if (f) openAttachment(f); return; }
     if (t.dataset.act === 'del-file') {
       const f = att.find(x => x.id === t.dataset.id);
@@ -1211,6 +1252,10 @@ $main.addEventListener('click', async e => {
       const f = state.records.find(x => x.id === act.dataset.rec)?.extra?.files?.find(x => x.id === act.dataset.id);
       if (f) openAttachment(f);
       return;
+    }
+    if (a === 'dl-photos') {
+      const list = ui.cat === 'all' ? active().filter(r => r.type !== 'plan') : active(ui.cat);
+      return downloadPhotos(sortRecords(list).reverse(), `${settings().vehicleName}_${ui.cat === 'all' ? '' : CATS[ui.cat].label + '_'}写真_${ymdStamp()}`);
     }
     if (a === 'add-vehicle') return openVehicleForm();
     if (a === 'welcome-settings') return go('settings');
