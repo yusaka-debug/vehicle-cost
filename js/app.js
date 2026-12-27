@@ -1,6 +1,6 @@
 import {
   APP_VERSION, CATS, COST_TYPES, state, load, save, saveSync, settings, updateSettings, active, upsert, remove, newRecord,
-  evalAmount, today, totals, currentOdo, fuelStats, costPerKm, reminders, monthly, yearly, yen, num,
+  evalAmount, today, totals, currentOdo, fuelStats, fuelSplit, costPerKm, reminders, monthly, yearly, yen, num,
   wareki, fmtYear, fmtYM, fmtDate, warekiOf,
   vehicles, setVehicle, addVehicle, deleteVehicle, fixCurrentVid, presetsForKind, remindersForKind, shakenInfo, shakenRequired,
 } from './data.js';
@@ -447,6 +447,20 @@ function alertsOf(vid) {
   return { rems: remSort(rems), shaken, count: rems.length + (shaken ? 1 : 0), over };
 }
 
+// ガソリン代の割り勘（設定で「半分ずつ」にした乗り物だけ）
+function splitCard(vid) {
+  const b = fuelSplit(vid);
+  if (!b) return '';
+  const o = fuelSplit(vid, b.closed ? 1 : -1);   // 今月分が確定した後は集計中の来月分、確定前は先月分を添える
+  return `<div class="split-card">
+    <div class="h-row"><span class="muted">${icon('ti-users')} ガソリン代の割り勘（${b.month}月分）</span><span class="badge ${b.closed ? 'fix' : ''}">${b.closed ? '確定' : `集計中・${md(b.end)}締め`}</span></div>
+    <div class="split-main">今月は${h(b.name)}に <b>${yen(b.bill)}</b> 請求します</div>
+    <div class="tiny">${md(b.start)}〜${md(b.end)} の給油 ${b.list.length}回・合計 ${yen(b.total)} の半分</div>
+    ${b.list.length ? `<details><summary>内訳を見る</summary>${b.list.map(r => `<button class="split-row" data-edit="${h(r.id)}"><span>${md(r.date)}</span><span>${r.liters ? num(r.liters, 2) + 'L' : ''}</span><b>${yen(r.amount)}</b></button>`).join('')}</details>` : ''}
+    <div class="tiny split-other">${b.closed ? `次の${o.month}月分（${md(o.start)}〜、集計中）` : `前の${o.month}月分（${md(o.start)}〜${md(o.end)}、確定）`}：${yen(o.bill)}</div>
+  </div>`;
+}
+
 // ---------- ホーム ----------
 function renderHome() {
   const vs = vehicles();
@@ -461,6 +475,7 @@ function renderHome() {
     return `<div class="g-detail">
       <div class="h-row"><span class="muted">車両の支払い ${yen(t.loan)} ＋ 維持費 ${yen(t.upkeep)}</span><span class="tiny">ODO ${num(currentOdo(v.id))}km</span></div>
       <div class="stack-bar">${bar}</div>
+      ${splitCard(v.id)}
       ${loanStrip(v)}
       <div class="g-body"><div class="mini-cats">
         ${COST_TYPES.map(k => `<button class="mini-cat" data-cat="${k}"><span class="lbl"><i class="ti ${CATS[k].icon}" style="color:${CATS[k].color}" aria-hidden="true"></i>${CATS[k].short === '書類' ? '書類・保険' : CATS[k].label}</span><b>${yen(t.byType[k])}</b></button>`).join('')}
@@ -786,6 +801,11 @@ function renderSettings() {
         ${shakenRequired() ? `<br>${'Notification' in window && Notification.permission === 'granted' ? '端末の通知：許可済み（アプリを開いたときに通知）' : `<button class="link" data-act="notify-perm">${icon('ti-bell')}端末の通知を許可する</button>（アプリを開いたときに通知）`}` : ''}</div>
       <div class="two"><div class="field"><label>車両のみ支払総額（総額に加算）</label><input name="loanPaid" inputmode="numeric" value="${h(s.loanPaid)}"></div>
       <div class="field"><label>車両購入費用（参考）</label><input name="purchaseCost" inputmode="numeric" value="${h(s.purchaseCost)}"></div></div>
+      <div class="two"><div class="field"><label>ガソリン代の割り勘</label><select name="fuelSplit">
+        <option value="" ${s.fuelSplit !== 'half' ? 'selected' : ''}>しない</option>
+        <option value="half" ${s.fuelSplit === 'half' ? 'selected' : ''}>半分ずつ（ホームに請求額を表示）</option></select></div>
+      ${s.fuelSplit === 'half' ? `<div class="field"><label>締め日</label><select name="splitDay">${Array.from({ length: 31 }, (_, i) => i + 1).map(d => `<option value="${d}" ${d === (Number(s.splitDay) || 15) ? 'selected' : ''}>${d === 31 ? '月末' : d + '日'}</option>`).join('')}</select></div>` : '<div></div>'}</div>
+      ${s.fuelSplit === 'half' ? `<div class="field"><label>請求する相手の呼び名</label><input name="splitName" placeholder="例: ○○さん" value="${h(s.splitName || '')}"></div>` : ''}
       <div class="btn-row"><button class="btn" data-act="add-vehicle">${icon('ti-plus')}乗り物を追加</button>
       ${vehicles().length > 1 ? `<button class="btn danger" data-act="delete-vehicle">${icon('ti-trash')}この乗り物を削除</button>` : ''}</div>
     </div>
@@ -1325,7 +1345,7 @@ $main.addEventListener('change', e => {
     const patch = { [k]: v };
     if (k === 'kind' && active('maint').length === 0) Object.assign(patch, { reminders: remindersForKind(v), maintPresets: presetsForKind(v) });
     updateSettings(patch); scheduleSync(); toast('保存しました', 1200);
-    if (['vehicleName', 'kind', 'firstReg', 'shakenExpiry', 'displacement', 'shaken'].includes(k)) render();
+    if (['vehicleName', 'kind', 'firstReg', 'shakenExpiry', 'displacement', 'shaken', 'fuelSplit'].includes(k)) render();
     return;
   }
   const rr = e.target.closest('.rem-row');

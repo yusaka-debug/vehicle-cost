@@ -1,5 +1,5 @@
 // データ保存・モデル・計算ロジック
-export const APP_VERSION = '0.9.7';
+export const APP_VERSION = '0.9.8';
 
 export const CATS = {
   fuel:    { label: 'ガソリン',     short: '給油',     icon: 'ti-gas-station',  color: '#BA7517' },
@@ -361,6 +361,26 @@ export function fuelStats(vid = state.vid) {
   const avgEconomy = (firstFullOdo !== null && lastFullOdo !== null && litersForAvg > 0) ? (lastFullOdo - firstFullOdo) / litersForAvg : null;
   const totalLiters = list.reduce((a, r) => a + (Number(r.liters) || 0), 0);
   return { per, avgEconomy, totalLiters, ordered: list };
+}
+
+/**
+ * ガソリン代の割り勘。締め日が今月（offset で前後の月）にある1か月分の請求額。
+ * 15日締めなら「12月分」= 11/16〜12/15。締め日の無い月（31日締めの2月など）は月末で締める。
+ * 1円の端数は切り捨て（請求しない側が持つ）。closed: 締め日を過ぎて金額が確定したか
+ */
+export function fuelSplit(vid = state.vid, offset = 0) {
+  const s = settings(vid);
+  if (s.fuelSplit !== 'half') return null;
+  const day = Number(s.splitDay) || 15;
+  const now = today();
+  const [y, m] = now.split('-').map(Number);
+  const closeOf = k => { const last = new Date(y, m + k, 0); return new Date(last.getFullYear(), last.getMonth(), Math.min(day, last.getDate())); };
+  const endD = closeOf(offset), startD = closeOf(offset - 1);
+  startD.setDate(startD.getDate() + 1);
+  const start = ymdOf(startD), end = ymdOf(endD);
+  const list = active('fuel', vid).filter(r => r.date >= start && r.date <= end).sort((a, b) => a.date.localeCompare(b.date));
+  const total = list.reduce((a, r) => a + (Number(r.amount) || 0), 0);
+  return { name: (s.splitName || '').trim() || '相手', month: endD.getMonth() + 1, start, end, list, total, bill: Math.floor(total / 2), closed: now > end };
 }
 
 export function costPerKm(vid = state.vid) {
