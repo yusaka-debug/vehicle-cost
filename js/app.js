@@ -182,9 +182,11 @@ function syncPill() {
   const [cls, ic, label] = map[s.status] || map.off;
   return `<button class="sync-pill ${cls}" data-act="sync" title="${h(s.error)}">${icon(ic)}${label}</button>`;
 }
+// 車名はナンバープレートの色で見せる（軽=黄、普通車・250cc超=白地に緑、250cc以下のバイク=白）
+const plateCls = v => v.kind === 'bike' ? (Number(v.displacement) > 250 ? 'green' : 'white') : (Number(v.displacement) > 0 && Number(v.displacement) <= 660 ? 'kei' : 'green');
 function vehicleTabs() {
   const vs = vehicles();
-  return `<div class="vtabs" role="tablist" aria-label="乗り物">${vs.map(v => `<button class="vtab ${v.id === state.vid ? 'active' : ''}" data-vid="${h(v.id)}" role="tab">
+  return `<div class="vtabs" role="tablist" aria-label="乗り物">${vs.map(v => `<button class="vtab ${v.id === state.vid ? `active plate ${plateCls(v)}` : ''}" data-vid="${h(v.id)}" role="tab">
     ${icon(v.kind === 'bike' ? 'ti-motorbike' : 'ti-car')}<span>${h(v.vehicleName)}</span></button>`).join('')}
     <button class="vtab add" data-act="add-vehicle" aria-label="乗り物を追加">${icon('ti-plus')}</button></div>`;
 }
@@ -454,7 +456,7 @@ function splitCard(vid) {
   const o = fuelSplit(vid, b.closed ? 1 : -1);   // 今月分が確定した後は集計中の来月分、確定前は先月分を添える
   return `<div class="split-card">
     <div class="h-row"><span class="muted">${icon('ti-users')} ガソリン代の割り勘（${b.month}月分）</span><span class="badge ${b.closed ? 'fix' : ''}">${b.closed ? '確定' : `集計中・${md(b.end)}締め`}</span></div>
-    <div class="split-main">今月は${h(b.name)}に <b>${yen(b.bill)}</b> 請求します</div>
+    <div class="split-main"><span>今月は${h(b.name)}に請求</span><b>${yen(b.bill)}</b></div>
     <div class="tiny">${md(b.start)}〜${md(b.end)} の給油 ${b.list.length}回・合計 ${yen(b.total)} の半分</div>
     ${b.list.length ? `<details><summary>内訳を見る</summary>${b.list.map(r => `<button class="split-row" data-edit="${h(r.id)}"><span>${md(r.date)}</span><span>${r.liters ? num(r.liters, 2) + 'L' : ''}</span><b>${yen(r.amount)}</b></button>`).join('')}</details>` : ''}
     <div class="tiny split-other">${b.closed ? `次の${o.month}月分（${md(o.start)}〜、集計中）` : `前の${o.month}月分（${md(o.start)}〜${md(o.end)}、確定）`}：${yen(o.bill)}</div>
@@ -468,58 +470,56 @@ function renderHome() {
   const all = vs.map(v => ({ v, t: totals(v.id) }));
   const sum = all.reduce((a, x) => a + x.t.grand, 0);
 
-  const detail = (v, t) => {
-    const cpk = costPerKm(v.id);
-    const f = fuelStats(v.id);
-    const bar = COST_TYPES.filter(k => t.byType[k] > 0).map(k => `<span style="width:${(t.byType[k] / (t.upkeep || 1) * 100).toFixed(2)}%;background:${CATS[k].color}" title="${CATS[k].label}"></span>`).join('');
-    return `<div class="g-detail">
-      <div class="h-row"><span class="muted">車両の支払い ${yen(t.loan)} ＋ 維持費 ${yen(t.upkeep)}</span><span class="tiny">ODO ${num(currentOdo(v.id))}km</span></div>
-      <div class="stack-bar">${bar}</div>
-      ${splitCard(v.id)}
-      ${loanStrip(v)}
-      <div class="g-body"><div class="mini-cats">
-        ${COST_TYPES.map(k => `<button class="mini-cat" data-cat="${k}"><span class="lbl"><i class="ti ${CATS[k].icon}" style="color:${CATS[k].color}" aria-hidden="true"></i>${CATS[k].short === '書類' ? '書類・保険' : CATS[k].label}</span><b>${yen(t.byType[k])}</b></button>`).join('')}
-        <button class="mini-cat" data-cat="plan"><span class="lbl"><i class="ti ${CATS.plan.icon}" style="color:${CATS.plan.color}" aria-hidden="true"></i>カスタム計画</span><b>${yen(t.plan)}</b></button>
-      </div>
-      <div class="kpis g-kpis">
-        <div><div class="v">${f.avgEconomy ? num(f.avgEconomy, 1) : '—'}</div><div class="tiny">平均燃費 km/L</div></div>
-        <div><div class="v">${cpk.fuel !== null ? '¥' + num(cpk.fuel, 1) : '—'}</div><div class="tiny">燃料費 /km</div></div>
-        <div><div class="v">${cpk.upkeep !== null ? '¥' + num(cpk.upkeep, 1) : '—'}</div><div class="tiny">維持費 /km</div></div>
-      </div></div>
-      <div class="tiny g-foot"><span>納車から ${num(Math.max(cpk.dist, 0))}km 走行${v.loan ? '' : ` · <button class="link" data-act="open-loan" data-loan-vid="${h(v.id)}">${icon('ti-building-bank')}ローンを登録</button>`}</span>
-        ${v.photo?.id ? `<span>${icon('ti-hand-finger')}写真を長押しでメンテのお知らせ</span>` : `<label class="link">${icon('ti-photo-plus')}写真を登録<input type="file" accept="image/*" data-vphoto hidden></label>`}</div>
-    </div>`;
+  const v = vs.find(x => x.id === state.vid) || vs[0];
+  const t = totals(v.id), cpk = costPerKm(v.id), f = fuelStats(v.id);
+  const others = all.filter(x => x.v.id !== v.id);
+  const tag = id => {
+    const al = alertsOf(id);
+    return al.count ? `<span class="tag ${al.over ? 'over' : 'soon'}" data-act="peek" data-peek-vid="${h(id)}">${al.over ? '期限切れあり' : '期限が近い'} ${al.count}件</span>` : '';
   };
+  const cats = [...COST_TYPES].sort((a, b) => t.byType[b] - t.byType[a]);   // 多い順
 
   $main.innerHTML = `
-    ${topbar('のりもの維持費', false)}
-    ${shakenBanners()}
-    ${!hasData ? `<div class="card empty">${icon('ti-file-spreadsheet')}<p>まだ記録がありません</p>
-      <div class="btn-row" style="justify-content:center"><button class="btn primary" data-act="import-xlsx">${icon('ti-upload')}Excelから取り込む</button>
-      <button class="btn" data-act="add">${icon('ti-plus')}記録を追加</button></div></div>` : ''}
-    <div class="quick">
-      <button class="btn primary" data-act="receipt-camera">${icon('ti-camera')}レシートで給油登録</button>
-      <button class="btn" data-act="add-fuel">${icon('ti-gas-station')}給油を手入力</button>
-    </div>
-    <div class="garage card">
-        ${all.map(({ v, t }) => {
-          const al = alertsOf(v.id);
-          const on = v.id === state.vid;
-          return `<div class="g-item ${on ? 'active' : ''}">
-            <div class="g-row" role="button" tabindex="0" data-vid="${h(v.id)}" aria-expanded="${on}">
-              <div class="g-photo" data-peek="${h(v.id)}">${photoBox(v)}
-                ${al.count ? `<span class="g-badge ${al.over ? 'over' : 'soon'}" data-act="peek" data-peek-vid="${h(v.id)}" title="お知らせ ${al.count}件">${al.count}</span>` : ''}</div>
-              <div class="g-name"><b>${h(v.vehicleName)}</b><span class="tiny">${al.count ? `${al.over ? '期限超過あり' : '期限が近いものあり'}（${al.count}件）` : 'メンテ期限 OK'}</span></div>
-              <div class="g-meta"><b>${yen(t.upkeep)}</b><span class="tiny">維持費</span></div>
-              <div class="g-meta"><b>${num(currentOdo(v.id))}<small>km</small></b><span class="tiny">ODO</span></div>
-              <div class="g-total"><b>${yen(t.grand)}</b><span class="tiny">総額</span></div>
-              ${icon(on ? 'ti-chevron-up' : 'ti-chevron-down', 'class="g-chev"')}
-            </div>
-            ${on ? detail(v, t) : ''}
-          </div>`;
-        }).join('')}
+    <div class="hm">
+      <section class="hm-top">
+        <div class="hero ${v.photo?.id ? '' : 'nophoto'}" data-peek="${h(v.id)}">
+          ${photoBox(v, 'cover')}
+          <div class="hero-bar"><h1>のりもの維持費</h1>${syncPill()}</div>
+          ${tag(v.id)}
+          <div class="hero-foot"><span class="plate ${plateCls(v)}">${h(v.vehicleName)}</span>
+            <span class="hero-total"><small>総額</small><b>${yen(t.grand)}</b></span></div>
+        </div>
+        ${shakenBanners()}
+        ${splitCard(v.id)}
+        ${loanStrip(v)}
+      </section>
+      <section class="hm-info">
+        <div class="quick">
+          <button class="btn primary" data-act="receipt-camera">${icon('ti-camera')}レシートで給油登録</button>
+          <button class="btn" data-act="add-fuel">${icon('ti-pencil')}手入力</button>
+        </div>
+        ${!hasData ? `<div class="empty">${icon('ti-file-spreadsheet')}<p>まだ記録がありません</p>
+          <div class="btn-row" style="justify-content:center"><button class="btn" data-act="import-xlsx">${icon('ti-upload')}Excelから取り込む</button>
+          <button class="btn" data-act="add">${icon('ti-plus')}記録を追加</button></div></div>` : ''}
+        <div class="up-row"><span>維持費 <b>${yen(t.upkeep)}</b></span><span>車両の支払い <b>${yen(t.loan)}</b></span></div>
+        <div class="stack-bar">${cats.filter(k => t.byType[k] > 0).map(k => `<span style="flex:${t.byType[k]};background:${CATS[k].color}" title="${CATS[k].label}"></span>`).join('')}</div>
+        <div class="mini-cats">${[...cats, 'plan'].map(k => `<button class="mini-cat" data-cat="${k}"><i class="sw" style="background:${CATS[k].color}"></i><span>${CATS[k].short === '書類' ? '書類・保険' : CATS[k].label}</span><b>${yen(k === 'plan' ? t.plan : t.byType[k])}</b></button>`).join('')}</div>
+        <div class="hm-kpis">
+          <div><b>${f.avgEconomy ? num(f.avgEconomy, 1) : '—'}</b><span>平均燃費 km/L</span></div>
+          <div><b>${cpk.fuel !== null ? '¥' + num(cpk.fuel, 1) : '—'}</b><span>燃料費 /km</span></div>
+          <div><b>${cpk.upkeep !== null ? '¥' + num(cpk.upkeep, 1) : '—'}</b><span>維持費 /km</span></div>
+          <div><b>${num(currentOdo(v.id))}</b><span>走行距離 km</span></div>
+        </div>
+        <div class="tiny g-foot"><span>納車から ${num(Math.max(cpk.dist, 0))}km 走行</span>
+          ${v.loan ? '' : `<button class="link" data-act="open-loan" data-loan-vid="${h(v.id)}">${icon('ti-building-bank')}ローンを登録</button>`}
+          ${v.photo?.id ? `<span>${icon('ti-hand-finger')}写真を長押しでメンテのお知らせ</span>` : `<label class="link">${icon('ti-photo-plus')}写真を登録<input type="file" accept="image/*" data-vphoto hidden></label>`}</div>
+      </section>
+      <section class="hm-others">
+        ${others.length ? `<div class="tiles">${others.map(({ v: o, t: ot }) => `<button class="tile" data-vid="${h(o.id)}" data-peek="${h(o.id)}" aria-label="${h(o.vehicleName)} に切り替え">
+          ${photoBox(o, 'cover')}${tag(o.id)}<span class="tile-foot"><b>${h(o.vehicleName)}</b><b>${yen(ot.grand)}</b></span></button>`).join('')}</div>` : ''}
         <div class="g-sum"><button class="link" data-act="add-vehicle">${icon('ti-plus')}乗り物を追加</button>
           ${vs.length > 1 ? `<span><span class="muted">全乗り物の合計</span> <b>${yen(sum)}</b></span>` : ''}</div>
+      </section>
     </div>`;
   hydratePhotos($main);
 }
@@ -671,7 +671,6 @@ function barChart(months, data, cat = 'all') {
   const step = (W - L - 6) / Math.max(1, months.length);
   const bw = Math.min(28, step * 0.7);
   let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="月別の${cat === 'all' ? '維持費' : CATS[cat].label}">`;
-  svg += `<text x="4" y="10">（万円）</text>`;
   for (let i = 0; i <= 4; i++) {
     const y = T + (H - T - B) * (1 - i / 4);
     svg += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity=".1"/><text x="${L - 4}" y="${y + 3}" text-anchor="end">${i ? man(tick * i) : '0'}</text>`;
@@ -684,7 +683,7 @@ function barChart(months, data, cat = 'all') {
       if (!v) continue;
       const hgt = (H - T - B) * v / top;
       y -= hgt;
-      svg += `<rect x="${x}" y="${y}" width="${bw}" height="${hgt}" fill="${CATS[k].color}"><title>${fmtYM(m)} ${CATS[k].label} ${yen(v)}</title></rect>`;
+      svg += `<rect x="${x}" y="${y}" width="${bw}" height="${hgt}" style="fill:${CATS[k].color}"><title>${fmtYM(m)} ${CATS[k].label} ${yen(v)}</title></rect>`;
     }
     if (cat !== 'all' && totalsArr[i] && months.length <= 14) svg += `<text x="${x + bw / 2}" y="${y - 4}" text-anchor="middle">${man(totalsArr[i])}</text>`;
     const lbl = months.length > 14 ? (m.endsWith('-01') || (i === 0 && Number(m.slice(5)) <= 8) ? fmtYear(m.slice(0, 4)) : '') : Number(m.slice(5)) + '月';
@@ -705,9 +704,9 @@ function lineChart(points, unit) {
     const v = min + (max - min) * i / 3;
     svg += `<line x1="${L}" x2="${W}" y1="${sy(v)}" y2="${sy(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L - 4}" y="${sy(v) + 3}" text-anchor="end">${v.toFixed(1)}</text>`;
   }
-  svg += `<polyline fill="none" stroke="#1D9E75" stroke-width="2" points="${points.map((p, i) => `${sx(i)},${sy(p.y)}`).join(' ')}"/>`;
+  svg += `<polyline fill="none" stroke="currentColor" stroke-width="2.5" points="${points.map((p, i) => `${sx(i)},${sy(p.y)}`).join(' ')}"/>`;
   points.forEach((p, i) => {
-    svg += `<circle cx="${sx(i)}" cy="${sy(p.y)}" r="3.5" fill="#1D9E75"><title>${p.label} ${p.y.toFixed(1)}${unit}</title></circle>`;
+    svg += `<circle cx="${sx(i)}" cy="${sy(p.y)}" r="4" class="pt"><title>${p.label} ${p.y.toFixed(1)}${unit}</title></circle>`;
     if (points.length <= 16 || i % Math.ceil(points.length / 12) === 0) svg += `<text x="${sx(i)}" y="${H - 6}" text-anchor="middle">${h(p.label)}</text>`;
   });
   return svg + '</svg>';
@@ -1319,7 +1318,7 @@ $main.addEventListener('click', async e => {
     if (a === 'rem-del') { const i = Number(act.closest('.rem-row').dataset.i); const s = settings(); updateSettings({ reminders: s.reminders.filter((_, j) => j !== i) }); changed(); return; }
   }
   const vt = e.target.closest('[data-vid]');
-  if (vt) { setVehicle(vt.dataset.vid); render(); return; }
+  if (vt) { setVehicle(vt.dataset.vid); render(); if (ui.view === 'home') window.scrollTo(0, 0); return; }
   const cat = e.target.closest('[data-cat]');
   if (cat) return go('records', { cat: cat.dataset.cat });
   const tab = e.target.closest('[data-tab]');

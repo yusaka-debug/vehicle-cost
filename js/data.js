@@ -1,13 +1,13 @@
 // データ保存・モデル・計算ロジック
-export const APP_VERSION = '0.9.8';
+export const APP_VERSION = '0.10.0';
 
 export const CATS = {
-  fuel:    { label: 'ガソリン',     short: '給油',     icon: 'ti-gas-station',  color: '#BA7517' },
-  maint:   { label: 'メンテナンス', short: 'メンテ',   icon: 'ti-tool',         color: '#D85A30' },
-  custom:  { label: 'カスタム',     short: 'カスタム', icon: 'ti-sparkles',     color: '#1D9E75' },
-  doc:     { label: '書類・保険・税', short: '書類',   icon: 'ti-file-text',    color: '#534AB7' },
-  coating: { label: 'コーティング', short: 'コート',   icon: 'ti-droplet',      color: '#378ADD' },
-  plan:    { label: 'カスタム計画', short: '計画',     icon: 'ti-shopping-cart', color: '#888780' },
+  fuel:    { label: 'ガソリン',     short: '給油',     icon: 'ti-gas-station',  color: 'var(--c-fuel)' },
+  maint:   { label: 'メンテナンス', short: 'メンテ',   icon: 'ti-tool',         color: 'var(--c-maint)' },
+  custom:  { label: 'カスタム',     short: 'カスタム', icon: 'ti-sparkles',     color: 'var(--c-custom)' },
+  doc:     { label: '書類・保険・税', short: '書類',   icon: 'ti-file-text',    color: 'var(--c-doc)' },
+  coating: { label: 'コーティング', short: 'コート',   icon: 'ti-droplet',      color: 'var(--c-coating)' },
+  plan:    { label: 'カスタム計画', short: '計画',     icon: 'ti-shopping-cart', color: 'var(--c-plan)' },
 };
 // 維持費に含めるカテゴリ（計画は含めない）
 export const COST_TYPES = ['doc', 'custom', 'maint', 'fuel', 'coating'];
@@ -63,7 +63,7 @@ export const DEFAULT_VEHICLE = {
   reminders: REMINDERS.car, maintPresets: CAR_MAINT_PRESETS,
 };
 const BUILTIN_VEHICLES = {
-  'settings':      { vehicleName: 'JB7 ライフ', kind: 'car', order: 0, deliveryOdo: 60000, reminders: [{ name: 'エンジンオイル', keyword: 'オイル', km: 3000, months: 6 }, ...REMINDERS.car.slice(1)], maintPresets: JB7_MAINT_PRESETS, remindersV: REMINDERS_V },
+  'settings':      { vehicleName: 'JB7 ライフ', kind: 'car', order: 0, displacement: 658, deliveryOdo: 60000, reminders: [{ name: 'エンジンオイル', keyword: 'オイル', km: 3000, months: 6 }, ...REMINDERS.car.slice(1)], maintPresets: JB7_MAINT_PRESETS, remindersV: REMINDERS_V },
   'settings-fl5':  { vehicleName: 'FL5', kind: 'car', order: 1, reminders: REMINDERS.car, maintPresets: CAR_MAINT_PRESETS, remindersV: REMINDERS_V },
   'settings-mc51': { vehicleName: 'MC51', kind: 'bike', order: 2, displacement: 250, reminders: REMINDERS.bike, maintPresets: BIKE_MAINT_PRESETS, remindersV: REMINDERS_V },
 };
