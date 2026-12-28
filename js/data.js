@@ -1,5 +1,5 @@
 // データ保存・モデル・計算ロジック
-export const APP_VERSION = '0.10.0';
+export const APP_VERSION = '0.10.1';
 
 export const CATS = {
   fuel:    { label: 'ガソリン',     short: '給油',     icon: 'ti-gas-station',  color: 'var(--c-fuel)' },
@@ -58,14 +58,14 @@ const REMINDERS_V = 2;   // 標準の目安を増やしたら上げる（既存�
 
 // 乗り物ごとの設定。id は設定レコードの id（JB7 は過去データ互換のため 'settings'）
 export const DEFAULT_VEHICLE = {
-  vehicleName: '新しい乗り物', kind: 'car', order: 99,
+  vehicleName: '新しい乗り物', modelCode: '', kind: 'car', order: 99,
   deliveryOdo: 0, deliveryDate: '', loanPaid: 0, purchaseCost: 0,
   reminders: REMINDERS.car, maintPresets: CAR_MAINT_PRESETS,
 };
 const BUILTIN_VEHICLES = {
-  'settings':      { vehicleName: 'JB7 ライフ', kind: 'car', order: 0, displacement: 658, deliveryOdo: 60000, reminders: [{ name: 'エンジンオイル', keyword: 'オイル', km: 3000, months: 6 }, ...REMINDERS.car.slice(1)], maintPresets: JB7_MAINT_PRESETS, remindersV: REMINDERS_V },
-  'settings-fl5':  { vehicleName: 'FL5', kind: 'car', order: 1, reminders: REMINDERS.car, maintPresets: CAR_MAINT_PRESETS, remindersV: REMINDERS_V },
-  'settings-mc51': { vehicleName: 'MC51', kind: 'bike', order: 2, displacement: 250, reminders: REMINDERS.bike, maintPresets: BIKE_MAINT_PRESETS, remindersV: REMINDERS_V },
+  'settings':      { vehicleName: 'ライフ', modelCode: 'JB7', kind: 'car', order: 0, displacement: 658, deliveryOdo: 60000, reminders: [{ name: 'エンジンオイル', keyword: 'オイル', km: 3000, months: 6 }, ...REMINDERS.car.slice(1)], maintPresets: JB7_MAINT_PRESETS, remindersV: REMINDERS_V },
+  'settings-fl5':  { vehicleName: 'シビックタイプR', modelCode: 'FL5', kind: 'car', order: 1, reminders: REMINDERS.car, maintPresets: CAR_MAINT_PRESETS, remindersV: REMINDERS_V },
+  'settings-mc51': { vehicleName: 'CBR250RR', modelCode: 'MC51', kind: 'bike', order: 2, displacement: 250, reminders: REMINDERS.bike, maintPresets: BIKE_MAINT_PRESETS, remindersV: REMINDERS_V },
 };
 export const presetsForKind = kind => kind === 'bike' ? BIKE_MAINT_PRESETS : CAR_MAINT_PRESETS;
 export const remindersForKind = kind => REMINDERS[kind] || REMINDERS.car;
@@ -181,9 +181,29 @@ export function saveSync() {
 }
 
 // ---------- 乗り物 ----------
+// 型式の欄が無かった頃（v0.10.0 まで）は「JB7 ライフ」「FL5」のように名前に型式を入れていた。
+// 標準の3台だけ、読むときに名前と型式へ分ける（保存データは書き換えない。設定を変えたときに新しい形で保存される）
+function vehicleOf(id, extra = {}) {
+  const b = BUILTIN_VEHICLES[id] || {};
+  const v = { ...DEFAULT_VEHICLE, ...b, ...extra };
+  if (b.modelCode && extra.vehicleName !== undefined && extra.modelCode === undefined) {
+    const old = String(extra.vehicleName);
+    if (old.includes(b.modelCode)) v.vehicleName = old.replace(b.modelCode, ' ').replace(/[（(]\s*[）)]/g, ' ').replace(/\s+/g, ' ').trim() || b.vehicleName;
+    else v.modelCode = '';   // 自分で別の名前に変えてある
+  }
+  return v;
+}
+const codeOf = v => String(v.modelCode || '').replace(/[（）()]/g, '').trim();
+/** 表示用の名前。型式があれば [名前, （型式）] */
+export const nameParts = v => {
+  const code = codeOf(v), name = v.vehicleName || '';
+  if (!code) return [name, ''];
+  return name ? [name, `（${code}）`] : [code, ''];
+};
+export const fullName = v => nameParts(v).join('');
 export function vehicles() {
   return state.records.filter(r => r.type === 'settings' && !r.deleted)
-    .map(r => ({ id: r.id, ...DEFAULT_VEHICLE, ...(BUILTIN_VEHICLES[r.id] || {}), ...(r.extra || {}) }))
+    .map(r => ({ id: r.id, ...vehicleOf(r.id, r.extra || {}) }))
     .sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.vehicleName.localeCompare(b.vehicleName));
 }
 export function fixCurrentVid() {
@@ -195,10 +215,10 @@ export function setVehicle(vid) {
   state.vid = vid;
   try { localStorage.setItem(VID_KEY, vid); } catch {}
 }
-export function addVehicle(name, kind) {
+export function addVehicle(name, kind, modelCode = '') {
   const order = Math.max(0, ...vehicles().map(v => v.order ?? 0)) + 1;
   const id = 'settings-' + uid();
-  state.records.push({ id, type: 'settings', extra: { ...DEFAULT_VEHICLE, vehicleName: name, kind, order, reminders: remindersForKind(kind), maintPresets: presetsForKind(kind), remindersV: REMINDERS_V }, updatedAt: Date.now(), deleted: false });
+  state.records.push({ id, type: 'settings', extra: { ...DEFAULT_VEHICLE, vehicleName: name, modelCode, kind, order, reminders: remindersForKind(kind), maintPresets: presetsForKind(kind), remindersV: REMINDERS_V }, updatedAt: Date.now(), deleted: false });
   save();
   return id;
 }
@@ -215,7 +235,7 @@ export const vidOf = r => (r.extra && r.extra.vid) || 'settings';
 
 export function settings(vid = state.vid) {
   const r = state.records.find(x => x.id === vid && x.type === 'settings');
-  return { ...DEFAULT_VEHICLE, ...(BUILTIN_VEHICLES[vid] || {}), ...(r ? r.extra : {}) };
+  return vehicleOf(vid, (r && r.extra) || {});
 }
 export function updateSettings(patch, vid = state.vid) {
   let r = state.records.find(x => x.id === vid && x.type === 'settings');

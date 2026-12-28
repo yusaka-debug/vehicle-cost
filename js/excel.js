@@ -1,5 +1,5 @@
 // Excel 取り込み・書き出し（SheetJS を必要なときだけ読み込む）
-import { state, active, newRecord, settings, updateSettings, save, uid, totals, fuelStats, CATS } from './data.js';
+import { state, active, newRecord, settings, updateSettings, save, uid, totals, fuelStats, CATS, fullName } from './data.js';
 
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 let loading = null;
@@ -145,7 +145,7 @@ export async function exportWorkbook() {
 
   const d = new Date();
   const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-  const safe = String(s.vehicleName || '乗り物').replace(/[\/:*?"<>|\s]+/g, '_');
+  const safe = String(fullName(s) || '乗り物').replace(/[\/:*?"<>|\s]+/g, '_');
   XLSX.writeFile(wb, `${safe}_維持費_${stamp}.xlsx`);
 }
 

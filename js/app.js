@@ -2,7 +2,7 @@ import {
   APP_VERSION, CATS, COST_TYPES, state, load, save, saveSync, settings, updateSettings, active, upsert, remove, newRecord,
   evalAmount, today, totals, currentOdo, fuelStats, fuelSplit, costPerKm, reminders, monthly, yearly, yen, num,
   wareki, fmtYear, fmtYM, fmtDate, warekiOf,
-  vehicles, setVehicle, addVehicle, deleteVehicle, fixCurrentVid, presetsForKind, remindersForKind, shakenInfo, shakenRequired,
+  vehicles, setVehicle, addVehicle, deleteVehicle, fixCurrentVid, presetsForKind, remindersForKind, shakenInfo, shakenRequired, nameParts, fullName,
 } from './data.js';
 import { readReceipt } from './receipt.js';
 import { syncNow, scheduleSync, flushSync, onSyncChange, syncConfigured, loadFile } from './sync.js';
@@ -184,10 +184,12 @@ function syncPill() {
 }
 // 車名はナンバープレートの色で見せる（軽=黄、普通車・250cc超=白地に緑、250cc以下のバイク=白）
 const plateCls = v => v.kind === 'bike' ? (Number(v.displacement) > 250 ? 'green' : 'white') : (Number(v.displacement) > 0 && Number(v.displacement) <= 660 ? 'kei' : 'green');
+// 「シビックタイプR（FL5）」のように、型式は（ ）で添える
+const nameHtml = v => { const [n, c] = nameParts(v); return h(n) + (c ? `<span class="mc">${h(c)}</span>` : ''); };
 function vehicleTabs() {
   const vs = vehicles();
   return `<div class="vtabs" role="tablist" aria-label="乗り物">${vs.map(v => `<button class="vtab ${v.id === state.vid ? `active plate ${plateCls(v)}` : ''}" data-vid="${h(v.id)}" role="tab">
-    ${icon(v.kind === 'bike' ? 'ti-motorbike' : 'ti-car')}<span>${h(v.vehicleName)}</span></button>`).join('')}
+    ${icon(v.kind === 'bike' ? 'ti-motorbike' : 'ti-car')}<span>${nameHtml(v)}</span></button>`).join('')}
     <button class="vtab add" data-act="add-vehicle" aria-label="乗り物を追加">${icon('ti-plus')}</button></div>`;
 }
 function topbar(title, tabs = true) {
@@ -344,14 +346,14 @@ function shakenRow(vid = state.vid) {
 function shakenBanners() {
   return vehicles().map(v => ({ v, k: shakenInfo(v.id) })).filter(x => x.k.required && x.k.expiry && x.k.status !== 'ok')
     .map(({ v, k }) => `<div class="alert ${k.status === 'over' ? 'over' : 'soon'} shaken-alert" role="button" data-vid="${h(v.id)}">${icon(k.status === 'over' ? 'ti-alert-triangle' : 'ti-calendar-event')}
-      <span><b>${h(v.vehicleName)} の車検</b>：${shakenMessage(k)}</span></div>`).join('');
+      <span><b>${h(fullName(v))} の車検</b>：${shakenMessage(k)}</span></div>`).join('');
 }
 const ymdCompact = s => s.replace(/-/g, '');
 function nextDay(ymd) { const d = new Date(ymd + 'T00:00:00'); d.setDate(d.getDate() + 1); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; }
 function shakenEvent(vid) {
   const v = vehicles().find(x => x.id === vid), k = shakenInfo(vid);
-  return { name: v.vehicleName, title: `${v.vehicleName} 車検の予約`, date: k.canFrom, expiry: k.expiry,
-    details: `${v.vehicleName} の車検満了日は ${fmtDate(k.expiry)}${k.approx ? '（初度登録からの目安）' : ''}。この日から車検を受けられます。予約しましょう。（のりもの維持費）` };
+  return { name: fullName(v), title: `${fullName(v)} 車検の予約`, date: k.canFrom, expiry: k.expiry,
+    details: `${fullName(v)} の車検満了日は ${fmtDate(k.expiry)}${k.approx ? '（初度登録からの目安）' : ''}。この日から車検を受けられます。予約しましょう。（のりもの維持費）` };
 }
 function openShakenCalendar(vid) {
   const ev = shakenEvent(vid);
@@ -382,7 +384,7 @@ async function notifyShaken() {
   for (const v of vehicles()) {
     const k = shakenInfo(v.id);
     if (!k.required || !k.expiry || k.status === 'ok' || sent[v.id] === now) continue;
-    const title = `${v.vehicleName} の車検`, body = shakenMessage(k);
+    const title = `${fullName(v)} の車検`, body = shakenMessage(k);
     try {
       const reg = await navigator.serviceWorker?.getRegistration?.();
       if (reg?.showNotification) await reg.showNotification(title, { body, icon: 'icons/icon-192.png', tag: 'shaken-' + v.id });
@@ -486,7 +488,7 @@ function renderHome() {
           ${photoBox(v, 'cover')}
           <div class="hero-bar"><h1>のりもの維持費</h1>${syncPill()}</div>
           ${tag(v.id)}
-          <div class="hero-foot"><span class="plate ${plateCls(v)}">${h(v.vehicleName)}</span>
+          <div class="hero-foot"><span class="plate ${plateCls(v)}">${nameHtml(v)}</span>
             <span class="hero-total"><small>総額</small><b>${yen(t.grand)}</b></span></div>
         </div>
         ${shakenBanners()}
@@ -515,8 +517,8 @@ function renderHome() {
           ${v.photo?.id ? `<span>${icon('ti-hand-finger')}写真を長押しでメンテのお知らせ</span>` : `<label class="link">${icon('ti-photo-plus')}写真を登録<input type="file" accept="image/*" data-vphoto hidden></label>`}</div>
       </section>
       <section class="hm-others">
-        ${others.length ? `<div class="tiles">${others.map(({ v: o, t: ot }) => `<button class="tile" data-vid="${h(o.id)}" data-peek="${h(o.id)}" aria-label="${h(o.vehicleName)} に切り替え">
-          ${photoBox(o, 'cover')}${tag(o.id)}<span class="tile-foot"><b>${h(o.vehicleName)}</b><b>${yen(ot.grand)}</b></span></button>`).join('')}</div>` : ''}
+        ${others.length ? `<div class="tiles">${others.map(({ v: o, t: ot }) => `<button class="tile" data-vid="${h(o.id)}" data-peek="${h(o.id)}" aria-label="${h(fullName(o))} に切り替え">
+          ${photoBox(o, 'cover')}${tag(o.id)}<span class="tile-foot"><b>${nameHtml(o)}</b><b>${yen(ot.grand)}</b></span></button>`).join('')}</div>` : ''}
         <div class="g-sum"><button class="link" data-act="add-vehicle">${icon('ti-plus')}乗り物を追加</button>
           ${vs.length > 1 ? `<span><span class="muted">全乗り物の合計</span> <b>${yen(sum)}</b></span>` : ''}</div>
       </section>
@@ -533,8 +535,8 @@ function openPeek(vid) {
   const upcoming = remSort(reminders(vid).filter(r => r.status === 'ok')).slice(0, 3);
   const el = document.createElement('div');
   el.className = 'peek';
-  el.innerHTML = `<div class="peek-card" role="dialog" aria-label="${h(v.vehicleName)} のお知らせ">
-    <div class="peek-head">${photoBox(v, 'big')}<div><b>${h(v.vehicleName)}</b><div class="tiny">ODO ${num(currentOdo(vid))}km・${al.count ? `お知らせ ${al.count}件` : '期限を過ぎたものはありません'}</div></div></div>
+  el.innerHTML = `<div class="peek-card" role="dialog" aria-label="${h(fullName(v))} のお知らせ">
+    <div class="peek-head">${photoBox(v, 'big')}<div><b>${nameHtml(v)}</b><div class="tiny">ODO ${num(currentOdo(vid))}km・${al.count ? `お知らせ ${al.count}件` : '期限を過ぎたものはありません'}</div></div></div>
     <div class="peek-body">
       ${al.shaken ? shakenRow(vid) : ''}
       ${al.rems.map(remRow).join('')}
@@ -777,7 +779,7 @@ function renderSettings() {
   const last = lastD ? `${lastD.toLocaleString('ja-JP')}（${wareki(lastD.getFullYear(), lastD.getMonth() + 1, lastD.getDate())}）` : '未同期';
   $main.innerHTML = `
     ${topbar('設定')}
-    <div class="sec-title">乗り物の設定（${h(s.vehicleName)}）</div>
+    <div class="sec-title">${h(fullName(s))} の設定</div>
     <div class="card" data-form="vehicle">
       <div class="photo-edit">${photoBox(vehicles().find(v => v.id === state.vid) || {}, 'big')}
         <div class="btn-row">
@@ -786,16 +788,17 @@ function renderSettings() {
           ${s.photo?.id ? `<button class="btn danger" data-act="del-vphoto">${icon('ti-trash')}削除</button>` : ''}
         </div></div>
       <div class="two"><div class="field"><label>名前</label><input name="vehicleName" value="${h(s.vehicleName)}"></div>
-      <div class="field"><label>種類</label><select name="kind"><option value="car" ${s.kind !== 'bike' ? 'selected' : ''}>車</option><option value="bike" ${s.kind === 'bike' ? 'selected' : ''}>バイク</option></select></div></div>
+      <div class="field"><label>型式（なくても可）</label><input name="modelCode" placeholder="例: ${s.kind === 'bike' ? 'MC51' : 'FL5'}" autocapitalize="characters" autocomplete="off" value="${h(s.modelCode || '')}"></div></div>
+      <div class="two"><div class="field"><label>種類</label><select name="kind"><option value="car" ${s.kind !== 'bike' ? 'selected' : ''}>車</option><option value="bike" ${s.kind === 'bike' ? 'selected' : ''}>バイク</option></select></div>
+      <div class="field"><label>排気量 (cc)</label><input name="displacement" inputmode="numeric" placeholder="${s.kind === 'bike' ? '例: 250' : '例: 658'}" value="${h(s.displacement ?? '')}"></div></div>
       <div class="two"><div class="field"><label>納車時の走行距離 (km)</label><input name="deliveryOdo" inputmode="numeric" value="${h(s.deliveryOdo)}"></div>
       <div class="field"><label>納車日</label><input name="deliveryDate" type="date" value="${h(s.deliveryDate)}">${warekiHint(s.deliveryDate)}</div></div>
       <div class="two"><div class="field"><label>初度登録年月（車検証）</label><input name="firstReg" type="month" value="${h(s.firstReg || '')}">${warekiHint(s.firstReg)}</div>
       <div class="field"><label>車検の満了日（車検証。分かれば）</label><input name="shakenExpiry" type="date" value="${h(s.shakenExpiry || '')}">${warekiHint(s.shakenExpiry)}</div></div>
-      <div class="two"><div class="field"><label>排気量 (cc)</label><input name="displacement" inputmode="numeric" placeholder="${s.kind === 'bike' ? '例: 250' : '例: 658'}" value="${h(s.displacement ?? '')}"></div>
       <div class="field"><label>車検</label><select name="shaken">
         <option value="" ${!s.shaken ? 'selected' : ''}>自動（${s.kind === 'bike' && !(Number(s.displacement) > 250) ? 'なし：250cc以下のバイク' : 'あり'}）</option>
         <option value="yes" ${s.shaken === 'yes' ? 'selected' : ''}>あり（お知らせする）</option>
-        <option value="no" ${s.shaken === 'no' ? 'selected' : ''}>なし（登録のみ）</option></select></div></div>
+        <option value="no" ${s.shaken === 'no' ? 'selected' : ''}>なし（登録のみ）</option></select></div>
       <div class="tiny" style="margin:-4px 0 12px">${shakenNote()}
         ${shakenRequired() ? `<br>${'Notification' in window && Notification.permission === 'granted' ? '端末の通知：許可済み（アプリを開いたときに通知）' : `<button class="link" data-act="notify-perm">${icon('ti-bell')}端末の通知を許可する</button>（アプリを開いたときに通知）`}` : ''}</div>
       <div class="two"><div class="field"><label>車両のみ支払総額（総額に加算）</label><input name="loanPaid" inputmode="numeric" value="${h(s.loanPaid)}"></div>
@@ -843,8 +846,8 @@ function renderSettings() {
         <button class="btn" data-act="export-json">${icon('ti-download')}バックアップ</button>
         <button class="btn" data-act="import-json">${icon('ti-upload')}バックアップから復元</button>
       </div>
-      <div class="tiny" style="margin-top:8px">Excel の取り込み・書き出しは表示中の乗り物（${h(s.vehicleName)}）が対象です。ファイルは画面にドラッグ＆ドロップでも取り込めます。</div>
-      <div class="tiny" style="margin-top:4px">${h(s.vehicleName)} の記録 ${active().length}件 / 全体 ${active(null, '*').length}件 · v${APP_VERSION}</div>
+      <div class="tiny" style="margin-top:8px">Excel の取り込み・書き出しは表示中の乗り物「${h(fullName(s))}」が対象です。ファイルは画面にドラッグ＆ドロップでも取り込めます。</div>
+      <div class="tiny" style="margin-top:4px">${h(fullName(s))} の記録 ${active().length}件 / 全体 ${active(null, '*').length}件 · v${APP_VERSION}</div>
     </div>`;
 }
 
@@ -1181,7 +1184,7 @@ function pickFile(accept) {
 async function importXlsx(file) {
   const f = file || await pickFile('.xlsx,.xlsm');
   if (!f) return;
-  const vname = settings().vehicleName;
+  const vname = fullName(settings());
   try {
     const res = await parseWorkbook(await f.arrayBuffer());
     const counts = Object.entries(CATS).map(([k, c]) => [c.label, res.records.filter(r => r.type === k).length]).filter(([, n]) => n).map(([l, n]) => `${l} ${n}件`).join('、');
@@ -1274,7 +1277,7 @@ $main.addEventListener('click', async e => {
     }
     if (a === 'dl-photos') {
       const list = ui.cat === 'all' ? active().filter(r => r.type !== 'plan') : active(ui.cat);
-      return downloadPhotos(sortRecords(list).reverse(), `${settings().vehicleName}_${ui.cat === 'all' ? '' : CATS[ui.cat].label + '_'}写真_${ymdStamp()}`);
+      return downloadPhotos(sortRecords(list).reverse(), `${fullName(settings())}_${ui.cat === 'all' ? '' : CATS[ui.cat].label + '_'}写真_${ymdStamp()}`);
     }
     if (a === 'add-vehicle') return openVehicleForm();
     if (a === 'welcome-settings') return go('settings');
@@ -1283,7 +1286,7 @@ $main.addEventListener('click', async e => {
     if (a === 'delete-vehicle') {
       const s = settings();
       const n = active().length;
-      if (!confirm(`「${s.vehicleName}」と、その記録 ${n}件を削除しますか？\n（他の端末からも消えます。元に戻せません）`)) return;
+      if (!confirm(`「${fullName(s)}」と、その記録 ${n}件を削除しますか？\n（他の端末からも消えます。元に戻せません）`)) return;
       if (s.photo?.id) discardFiles([s.photo]);
       deleteVehicle(state.vid); changed(); toast('削除しました'); return;
     }
@@ -1344,7 +1347,7 @@ $main.addEventListener('change', e => {
     const patch = { [k]: v };
     if (k === 'kind' && active('maint').length === 0) Object.assign(patch, { reminders: remindersForKind(v), maintPresets: presetsForKind(v) });
     updateSettings(patch); scheduleSync(); toast('保存しました', 1200);
-    if (['vehicleName', 'kind', 'firstReg', 'shakenExpiry', 'displacement', 'shaken', 'fuelSplit'].includes(k)) render();
+    if (['vehicleName', 'modelCode', 'kind', 'firstReg', 'shakenExpiry', 'displacement', 'shaken', 'fuelSplit'].includes(k)) render();
     return;
   }
   const rr = e.target.closest('.rem-row');
@@ -1381,7 +1384,7 @@ function renderLoan() {
   const loan = s.loan;
   if (!loan) {
     $main.innerHTML = `${topbar('ローン')}
-      <div class="card empty">${icon('ti-building-bank')}<p>${h(s.vehicleName)} のローンは登録されていません</p>
+      <div class="card empty">${icon('ti-building-bank')}<p>${h(fullName(s))} のローンは登録されていません</p>
       <div class="btn-row" style="justify-content:center"><button class="btn primary" data-act="loan-edit">${icon('ti-plus')}ローンを登録</button>
       <button class="btn" data-act="loan-back">${icon('ti-arrow-left')}ホームへ</button></div></div>`;
     return;
@@ -1400,7 +1403,7 @@ function renderLoan() {
     <div class="h-row" style="margin-bottom:8px"><button class="btn" data-act="loan-back">${icon('ti-arrow-left')}ホーム</button>
       <button class="btn" data-act="loan-edit">${icon('ti-pencil')}ローン情報を編集</button></div>
     ${st ? `<div class="card loan-sum">
-      <div class="loan-big"><span class="muted">${h(s.vehicleName)} のローン残高</span><b>${manYen(st.balance)}</b><span class="tiny">${yen(st.balance)}（${fmtDate(today())}時点）</span></div>
+      <div class="loan-big"><span class="muted">${h(fullName(s))} のローン残高</span><b>${manYen(st.balance)}</b><span class="tiny">${yen(st.balance)}（${fmtDate(today())}時点）</span></div>
       <div class="ls-bar big"><span style="width:${(st.progress * 100).toFixed(1)}%"></span></div>
       <div class="tiny" style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>返済済み元金 ${yen(st.principalPaid)}（${Math.round(st.progress * 100)}%）</span><span>融資額 ${yen(loan.amount)}</span></div>
       <div class="kpis loan-kpis">
@@ -1453,7 +1456,7 @@ function openLoanForm() {
   const rateRow = (r = {}) => `<div class="rate-row"><input name="r_from" inputmode="numeric" placeholder="第◯回から" value="${h(r.fromNo ?? '')}"><input name="r_rate" inputmode="decimal" placeholder="年利%" value="${h(r.rate ?? '')}"><input name="r_pay" inputmode="numeric" placeholder="毎月の返済額" value="${h(r.payment ?? '')}"><input name="r_note" placeholder="メモ" value="${h(r.note ?? '')}"><button type="button" class="icon-btn" data-del-row aria-label="削除">${icon('ti-x')}</button></div>`;
   const ancRow = (r = {}) => `<div class="rate-row anc"><input name="a_no" inputmode="numeric" placeholder="第◯回" value="${h(r.no ?? '')}"><input name="a_bal" inputmode="numeric" placeholder="その回の返済後の残高" value="${h(r.balance ?? '')}"><input name="a_note" placeholder="メモ" value="${h(r.note ?? '')}"><button type="button" class="icon-btn" data-del-row aria-label="削除">${icon('ti-x')}</button></div>`;
   const f = (name, label, v, attrs = '') => `<div class="field"><label>${label}</label><input name="${name}" value="${h(v ?? '')}" ${attrs}>${attrs.includes('type="date"') ? warekiHint(v) : ''}</div>`;
-  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${sheetClose}<h2>${h(s.vehicleName)} のローン</h2>
+  $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${sheetClose}<h2>${h(fullName(s))} のローン</h2>
     <form id="loan-form" novalidate>
       <div class="two">${f('lender', '金融機関', L.lender)}${f('product', '商品名', L.product)}</div>
       <div class="two">${f('amount', '融資額（円）', L.amount, 'inputmode="numeric"')}${f('count', '返済回数', L.count, 'inputmode="numeric"')}</div>
@@ -1503,7 +1506,8 @@ function openVehicleForm() {
   const first = !vehicles().length;
   $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${sheetClose}<h2>${first ? '最初の乗り物を登録' : '乗り物を追加'}</h2>
     <form id="veh-form" novalidate>
-      <div class="field"><label>名前</label><input name="name" placeholder="例: シビック、N-BOX、CB250R"><div class="err" data-err="name"></div></div>
+      <div class="two"><div class="field"><label>名前</label><input name="name" placeholder="例: シビックタイプR"><div class="err" data-err="name"></div></div>
+      <div class="field"><label>型式（なくても可）</label><input name="modelCode" placeholder="例: FL5" autocapitalize="characters" autocomplete="off"></div></div>
       <div class="field"><label>種類</label><select name="kind"><option value="car">車</option><option value="bike">バイク</option></select></div>
       <div class="field"><label>納車時の走行距離 (km)</label><input name="odo" inputmode="numeric" placeholder="0"></div>
       <div class="btn-row"><span style="flex:1"></span><button type="button" class="btn" data-act="close">キャンセル</button>
@@ -1515,7 +1519,7 @@ function openVehicleForm() {
   f.onsubmit = e => {
     e.preventDefault();
     const name = f.elements.name.value.trim() || (f.elements.kind.value === 'bike' ? 'バイク' : '車');
-    const id = addVehicle(name, f.elements.kind.value);
+    const id = addVehicle(name, f.elements.kind.value, f.elements.modelCode.value.trim());
     setVehicle(id);
     const odo = Number(String(f.elements.odo.value).replace(/[,\s]/g, ''));
     if (odo) updateSettings({ deliveryOdo: odo }, id);
