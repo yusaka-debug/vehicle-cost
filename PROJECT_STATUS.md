@@ -18,6 +18,7 @@
 | `js/receipt.js` | 給油レシート読み取り（Tesseract.js 5.1.1 を必要時に CDN 読込、端末内で処理）。金額・給油量・単価・日付を抽出し、給油量×単価≒金額で検算 |
 | `js/docread.js` | 整備記録・請求書の読み取り（PDF は pdf.js 3.11.174 で文字を取り出し、文字が無ければページを画像にして文字認識）。日付・走行距離・合計・作業項目を抽出 |
 | `js/help.js` | ヘルプ画面（SVG 図解: 保存場所・同期・添付・交換目安・満タン法、用語、FAQ） |
+| `js/datepick.js` | 日付の入力欄とカレンダー（年・月・日を1画面。端末付属のカレンダーは使わない） |
 | `js/files.js` | 添付ファイル（本体は IndexedDB `jb7rc-files`、記録には `extra.files=[{id,name,mime,size,driveId}]`） |
 | `js/excel.js` | 既存 Excel 取り込み・同形式での書き出し・JSON バックアップ（SheetJS 0.18.5 を必要時に CDN 読込） |
 | `sw.js` | オフライン対応 |

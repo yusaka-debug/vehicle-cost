@@ -1,7 +1,7 @@
 import {
   APP_VERSION, CATS, COST_TYPES, state, load, save, saveSync, settings, updateSettings, active, upsert, remove, newRecord,
   evalAmount, today, totals, currentOdo, fuelStats, fuelSplit, costPerKm, reminders, monthly, yearly, yen, num,
-  wareki, fmtYear, fmtYM, fmtDate, warekiOf,
+  wareki, fmtYear, fmtYM, fmtDate,
   vehicles, setVehicle, addVehicle, deleteVehicle, fixCurrentVid, presetsForKind, remindersForKind, shakenInfo, shakenRequired, nameParts, fullName,
 } from './data.js';
 import { readReceipt } from './receipt.js';
@@ -10,6 +10,7 @@ import { makeZip, safeName } from './zip.js';
 import { storeFile, delBlob, discardFiles, fmtSize, isPdf, isImage, getBlob } from './files.js';
 import { readMaintDoc } from './docread.js';
 import { helpHtml } from './help.js';
+import { dateInput } from './datepick.js';
 import { loanSchedule, loanStatus, manYen } from './loan.js';
 import { syncLink, parseSyncLink, qrSvg, readQrFromFile, scanWithCamera, cameraAvailable } from './syncqr.js';
 import { parseWorkbook, applyImport, exportWorkbook, exportJSON, importJSON, jsonAddInfo } from './excel.js';
@@ -39,15 +40,6 @@ function go(view, opts = {}) {
 document.getElementById('nav').addEventListener('click', e => {
   const b = e.target.closest('button[data-view]');
   if (b) go(b.dataset.view);
-});
-
-// 日付入力欄の下に和暦を添える（入力に合わせて更新）
-const warekiHint = v => `<div class="tiny wareki-hint" data-wareki-hint>${h(warekiOf(v))}</div>`;
-document.addEventListener('input', e => {
-  const t = e.target;
-  if (!(t instanceof HTMLInputElement) || !['date', 'month'].includes(t.type)) return;
-  const hint = t.parentElement?.querySelector('[data-wareki-hint]');
-  if (hint) hint.textContent = warekiOf(t.value);
 });
 
 function changed() { render(); scheduleSync(); }
@@ -792,9 +784,9 @@ function renderSettings() {
       <div class="two"><div class="field"><label>種類</label><select name="kind"><option value="car" ${s.kind !== 'bike' ? 'selected' : ''}>車</option><option value="bike" ${s.kind === 'bike' ? 'selected' : ''}>バイク</option></select></div>
       <div class="field"><label>排気量 (cc)</label><input name="displacement" inputmode="numeric" placeholder="${s.kind === 'bike' ? '例: 250' : '例: 658'}" value="${h(s.displacement ?? '')}"></div></div>
       <div class="two"><div class="field"><label>納車時の走行距離 (km)</label><input name="deliveryOdo" inputmode="numeric" value="${h(s.deliveryOdo)}"></div>
-      <div class="field"><label>納車日</label><input name="deliveryDate" type="date" value="${h(s.deliveryDate)}">${warekiHint(s.deliveryDate)}</div></div>
-      <div class="two"><div class="field"><label>初度登録年月（車検証）</label><input name="firstReg" type="month" value="${h(s.firstReg || '')}">${warekiHint(s.firstReg)}</div>
-      <div class="field"><label>車検の満了日（車検証。分かれば）</label><input name="shakenExpiry" type="date" value="${h(s.shakenExpiry || '')}">${warekiHint(s.shakenExpiry)}</div></div>
+      <div class="field"><label>納車日</label>${dateInput('deliveryDate', s.deliveryDate)}</div></div>
+      <div class="two"><div class="field"><label>初度登録年月（車検証）</label>${dateInput('firstReg', s.firstReg, true)}</div>
+      <div class="field"><label>車検の満了日（車検証。分かれば）</label>${dateInput('shakenExpiry', s.shakenExpiry)}</div></div>
       <div class="field"><label>車検</label><select name="shaken">
         <option value="" ${!s.shaken ? 'selected' : ''}>自動（${s.kind === 'bike' && !(Number(s.displacement) > 250) ? 'なし：250cc以下のバイク' : 'あり'}）</option>
         <option value="yes" ${s.shaken === 'yes' ? 'selected' : ''}>あり（お知らせする）</option>
@@ -864,7 +856,7 @@ function openForm(type, rec = null, opts = {}) {
   const amountField = (label = '金額（円）') => `<div class="field"><label>${label}</label><div class="with-btn">
     <input name="amount" inputmode="decimal" placeholder="例: 13800+1290" value="${h(r.extra?.expr || (r.amount || r.amount === 0 && !isNew ? r.amount : ''))}">
     <button type="button" data-act="plus" aria-label="＋を入力">＋</button></div><div class="err" data-err="amount"></div></div>`;
-  const dateField = (label = '日付') => `<div class="field"><label>${label}</label><input name="date" type="date" value="${h(r.date)}">${warekiHint(r.date)}<div class="err" data-err="date"></div></div>`;
+  const dateField = (label = '日付') => `<div class="field"><label>${label}</label>${dateInput('date', r.date)}<div class="err" data-err="date"></div></div>`;
   const odoField = () => `<div class="field"><label>走行距離 ODO (km)</label><input name="odo" inputmode="numeric" placeholder="${num(currentOdo())}" value="${h(r.odo ?? '')}"><div class="err" data-err="odo"></div></div>`;
   const noteField = () => `<div class="field"><label>備考</label><textarea name="note">${h(r.note)}</textarea></div>`;
   const titleField = (label, list) => `<div class="field"><label>${label}</label><input name="title" value="${h(r.title)}" ${list ? 'list="presets"' : ''}>
@@ -1455,12 +1447,13 @@ function openLoanForm() {
   const L = s.loan || { count: 96, payDay: 25, rates: [{ fromNo: 1, rate: '', payment: '' }], anchors: [] };
   const rateRow = (r = {}) => `<div class="rate-row"><input name="r_from" inputmode="numeric" placeholder="第◯回から" value="${h(r.fromNo ?? '')}"><input name="r_rate" inputmode="decimal" placeholder="年利%" value="${h(r.rate ?? '')}"><input name="r_pay" inputmode="numeric" placeholder="毎月の返済額" value="${h(r.payment ?? '')}"><input name="r_note" placeholder="メモ" value="${h(r.note ?? '')}"><button type="button" class="icon-btn" data-del-row aria-label="削除">${icon('ti-x')}</button></div>`;
   const ancRow = (r = {}) => `<div class="rate-row anc"><input name="a_no" inputmode="numeric" placeholder="第◯回" value="${h(r.no ?? '')}"><input name="a_bal" inputmode="numeric" placeholder="その回の返済後の残高" value="${h(r.balance ?? '')}"><input name="a_note" placeholder="メモ" value="${h(r.note ?? '')}"><button type="button" class="icon-btn" data-del-row aria-label="削除">${icon('ti-x')}</button></div>`;
-  const f = (name, label, v, attrs = '') => `<div class="field"><label>${label}</label><input name="${name}" value="${h(v ?? '')}" ${attrs}>${attrs.includes('type="date"') ? warekiHint(v) : ''}</div>`;
+  const f = (name, label, v, attrs = '') => `<div class="field"><label>${label}</label><input name="${name}" value="${h(v ?? '')}" ${attrs}></div>`;
+  const fd = (name, label, v) => `<div class="field"><label>${label}</label>${dateInput(name, v)}</div>`;
   $sheet.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${sheetClose}<h2>${h(fullName(s))} のローン</h2>
     <form id="loan-form" novalidate>
       <div class="two">${f('lender', '金融機関', L.lender)}${f('product', '商品名', L.product)}</div>
       <div class="two">${f('amount', '融資額（円）', L.amount, 'inputmode="numeric"')}${f('count', '返済回数', L.count, 'inputmode="numeric"')}</div>
-      <div class="two">${f('startDate', '融資日', L.startDate, 'type="date"')}${f('firstPayDate', '第1回返済日', L.firstPayDate, 'type="date"')}</div>
+      <div class="two">${fd('startDate', '融資日', L.startDate)}${fd('firstPayDate', '第1回返済日', L.firstPayDate)}</div>
       <div class="two">${f('payDay', '毎月の返済日（日）', L.payDay, 'inputmode="numeric"')}${f('firstPayment', '第1回の返済額（円・分かれば）', L.firstPayment, 'inputmode="numeric"')}</div>
       <div class="two">${f('rateType', '金利（例: 変動金利）', L.rateType)}${f('note', 'メモ', L.note)}</div>
       <div class="sec-title">金利と毎月の返済額</div>
