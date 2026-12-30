@@ -2,7 +2,7 @@
 // 横にドラッグで回転、2本指（PC は Ctrl+ホイール）で拡大。縦のスワイプは画面のスクロールのまま。
 // モデルは models/*.glb（tools/models で作る）。材質は名前で決まるので、色やパーツは後から差し替えられる
 const JB7 = { file: 'jb7', name: 'JB7', credit: {
-  title: 'Honda Life 1/64 scale', url: 'https://www.thingiverse.com/thing:4778081', by: 'dendeba', how: '色分けし、顔つきなどを作り替え', byUrl: 'https://www.thingiverse.com/dendeba', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } };
+  title: 'Honda Life 1/64 scale', url: 'https://www.thingiverse.com/thing:4778081', by: 'dendeba', how: '色分け・改造', byUrl: 'https://www.thingiverse.com/dendeba', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } };
 const MODELS = {   // 型式 → モデル
   FL5: { file: 'fl5', name: 'FL5', credit: {   // CC BY 4.0: 作者・元データ・ライセンス・加工したことの表示が必須。消さない
     title: '2023 Honda civic type r', url: 'https://sketchfab.com/3d-models/2023-honda-civic-type-r-84a92c8e57344dfc8ac175438267f51c', by: 'DRIVER-FIRE', byUrl: 'https://sketchfab.com/DRIVER-FIRE', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } },
