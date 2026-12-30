@@ -51,17 +51,26 @@ function setup({ T }) {
   const mats = {
     paint: P({ color: '#eeeeea', roughness: .42, clearcoat: 1, clearcoatRoughness: .06 }),
     matte: P({ color: '#24282c', roughness: .5, metalness: .15, clearcoat: .25, clearcoatRoughness: .5, envMapIntensity: 1.6 }),
-    glass: P({ color: '#0b1013', roughness: .04, metalness: 0, transparent: true, opacity: .78, envMapIntensity: 1.2, side: T.DoubleSide, depthWrite: false }),
+    glass: P({ color: '#0b1013', roughness: .04, metalness: 0, transparent: true, opacity: .8, envMapIntensity: .3, side: T.DoubleSide, depthWrite: false }),
     clear: P({ color: '#5b6870', roughness: .04, transparent: true, opacity: .38, side: T.DoubleSide, depthWrite: false }),
     alloy: new T.MeshStandardMaterial({ color: '#a4a9ad', roughness: .38, metalness: .55 }), rim: new T.MeshStandardMaterial({ color: '#1b1c1e', roughness: .35, metalness: .4 }),
     silver: new T.MeshStandardMaterial({ color: '#c3c7ca', roughness: .34, metalness: .6 }), gold: new T.MeshStandardMaterial({ color: '#d9a441', roughness: .32, metalness: .55 }), disc: new T.MeshStandardMaterial({ color: '#b4b8bb', roughness: .35, metalness: .6 }),
+    // 灯火: 透明カバーは映り込みだけを足す（下の部品がそのまま透けて見える）
+    lens: P({ color: '#000000', roughness: .03, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: .75 }),
+    mirrorc: new T.MeshStandardMaterial({ color: '#f2f4f5', roughness: .2, metalness: .72, envMapIntensity: 1.5, side: T.DoubleSide }), chrome: new T.MeshStandardMaterial({ color: '#e6e9eb', roughness: .14, metalness: .95, envMapIntensity: 1.3, side: T.DoubleSide }),
+    redlens: P({ color: '#000000', roughness: .03, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: .75 }), tailled: new T.MeshStandardMaterial({ color: '#e8182a', emissive: '#ff1020', emissiveIntensity: .4 }),
+    badge: new T.MeshStandardMaterial({ color: '#dfe3e6', roughness: .28, metalness: .35 }),
+    bulb: P({ color: '#8fa3b5', roughness: .03, metalness: .1, clearcoat: 1, envMapIntensity: 1.6 }), house: new T.MeshStandardMaterial({ color: '#0b0c0e', roughness: .32, metalness: .2, side: T.DoubleSide }),
+    ledoff: new T.MeshStandardMaterial({ color: '#d9e0e4', roughness: .25, metalness: .1, emissive: '#ffffff', emissiveIntensity: .12 }),
+    redin: new T.MeshStandardMaterial({ color: '#b00012', roughness: .28, emissive: '#6a0008', emissiveIntensity: .35 }), smokein: new T.MeshStandardMaterial({ color: '#8d9498', roughness: .25, metalness: .6, envMapIntensity: 1.2 }),
     smoke: P({ color: '#0a0c0d', roughness: .08, transparent: true, opacity: .72, side: T.DoubleSide }),
-    lamp: P({ color: '#e4eaee', roughness: .12, metalness: .35, clearcoat: 1 }), led: new T.MeshStandardMaterial({ color: '#fff', emissive: '#eaf4ff', emissiveIntensity: .8 }),
+    lamp: P({ color: '#e4eaee', roughness: .12, metalness: .35, clearcoat: 1 }), led: new T.MeshStandardMaterial({ color: '#fff', emissive: '#f2f8ff', emissiveIntensity: 1.6 }),
     tail: P({ color: '#a3000f', roughness: .15, clearcoat: 1, emissive: '#5a0008', emissiveIntensity: .6 }),
     black: P({ color: '#060708', roughness: .22, clearcoat: 1, clearcoatRoughness: .1, envMapIntensity: .8 }), trim: new T.MeshStandardMaterial({ color: '#0d0e0f', roughness: .7, envMapIntensity: .7 }),
     gap: new T.MeshBasicMaterial({ color: '#1b1d1f' }), dark: new T.MeshBasicMaterial({ color: '#040505', side: T.DoubleSide }),
     mesh: new T.MeshStandardMaterial({ map: hex, roughness: .6, metalness: .3 }),
   };
+  for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;   // 個別に持たせないと envMapIntensity が効かない
   mats.mesh.onBeforeCompile = s => {   // 網目は位置から貼る（モデルに貼り付け情報を持たせない）
     s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = (modelMatrix * vec4(position, 1.0)).zy * vec2(26.0, 44.0);');
   };

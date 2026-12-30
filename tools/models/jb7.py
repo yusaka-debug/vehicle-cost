@@ -21,7 +21,7 @@ def body(x, y, z):
     char = .007 * gauss((y - .80) / .05) * step(x, -1.6, -1.2)
     side = z - (W(x) - IN(y) + flare + skirt + char)
     top = y - (T0(x) - .045 * (z / .7) ** 2 + .012 * (1 - step(z, .3, .5)) * step(x, .8, 1.0))
-    front = x - (1.697 - FN(y) - FP(z)); lip = .022 * gauss((y - .19) / .045); rear = (-1.697 + RN(y) + RP(z)) - x
+    front = x - (1.697 - FN(y) - FP(z)); lip = .034 * gauss((y - .19) / .045); rear = (-1.697 + RN(y) + RP(z)) - x
     low = smax(smax(smax(side, top, .10), front - lip, .10), rear, .07)
     low = smax(low, .135 - y, .04)
     g = z - GH(y) * GP(x); r = (y - (RF(x + CX(x) * z * z) - .030 * (z / .55) ** 2)) * .84
@@ -47,16 +47,16 @@ s.paint(PF(poly([F(-.1, .375), F(.36, .375), F(.36, .400), F(-.1, .400)], .002))
 upg = poly([F(-.1, .575), F(.27, .575), F(.345, .622), F(.33, .640), F(-.1, .628)], .006)
 s.paint(PF(lambda u, v: upg(u, v) - .010), 'chrome', front); s.paint(PF(upg), 'mesh', front)
 fog = poly([F(.445, .305), F(.575, .315), F(.580, .385), F(.440, .378)], .008)
-s.paint(PF(lambda u, v: fog(u, v) - .009), 'black', front); s.paint(PF(fog), 'lamp', front)
-lampP = smooth([F(.385, .645), F(.52, .632), FS(1.40, .665), FS(1.27, .760), FS(1.20, .845), FS(1.235, .862), FS(1.38, .820), F(.51, .765), F(.43, .700)], 4)
+s.paint(PF(lambda u, v: fog(u, v) - .009), 'black', front); s.paint(PF(fog), 'foglamp', front)
+tipL, inL = FS(1.215, .850), F(.365, .642); topL = arc(inL, tipL, .046, 9)
+lampP = smooth([F(.375, .634), F(.52, .628), FS(1.42, .655), FS(1.30, .735), FS(1.205, .825)] + topL[::-1], 3)
 lamp = poly(lampP)
-s.paint(PF(lamp), 'gap', front); s.paint(PF(lambda u, v: lamp(u, v) + .005), 'lamp', front, ('gap',))
-s.paint(PF(poly(smooth([F(.47, .665), F(.545, .668), FS(1.43, .715), F(.545, .750), F(.475, .715)], 4))), 'chrome', front, ('lamp',))
-s.paint(PF(poly([FS(1.33, .765), FS(1.262, .805), FS(1.24, .842), FS(1.31, .822)], .003)), 'amber', front, ('lamp',))
-s.line(PT(poly(smooth([(.99, 0), (.96, .50), (1.10, .615), (1.28, .600), (1.46, .47), (1.575, .28), (1.60, 0), (1.575, -.28), (1.3, -.4)], 5))), .003, 'gap', lambda x, y, z, nx, ny, nz: (x > .98) & (y > .64))
+s.paint(PF(lamp), 'gap', front); s.paint(PF(lambda u, v: lamp(u, v) + .004), 'lamp', front, ('gap',))
+hoodl = [onray(body, .85, .85, *q) for q in topL[::-1]]
+s.line(PT(poly([(.9, -.3), (.9, .60), (1.02, .632), (1.12, .640)] + hoodl + [(hoodl[-1][0] + .04, .30), (1.72, .20), (1.74, 0), (1.72, -.2), (1.5, -.3)])), .003, 'gap', lambda x, y, z, nx, ny, nz: (x > .98) & (y > .635), ('paint',))
 # ガラス
 ws = lambda x, y, z, nx, ny, nz: (nx > .25) & (x > -.05) & (y > .93) & (ny > .2)
-def wsg(x, y, z): return np.maximum(np.maximum(z - (.655 - .20 * np.maximum(y - .98, 0)), y - (1.515 - .05 * (z / .5) ** 2)), (.992 - .035 * (z / .6) ** 2) - y)
+def wsg(x, y, z): return np.maximum(np.maximum(z - (.655 - .20 * np.maximum(y - .98, 0)), y - (1.515 - .05 * (z / .5) ** 2)), (x - (.995 - .40 * z * z)) * .7)
 s.paint(wsg, 'black', ws); s.paint(lambda *p: wsg(*p) + .016, 'glass', ws, ('black',))
 side = lambda x, y, z, nx, ny, nz: (nz > .35) & (y > .95)
 dlo = poly([(.93, .985), (.90, 1.035), (.66, 1.225), (.46, 1.360), (.30, 1.440), (.12, 1.487), (-.2, 1.505), (-.7, 1.505), (-1.02, 1.490), (-1.17, 1.44), (-1.235, 1.33), (-1.27, 1.10), (-1.235, 1.040), (-.6, 1.030), (.3, 1.005)], .008)
@@ -71,12 +71,36 @@ s.line(PS(poly([(-.195, 1.08), (-.19, .32), (-.14, .265), (-.76, .265), (-.835, 
 rw = lambda x, y, z, nx, ny, nz: (nx < -.4) & (x < -1.2)
 glass = poly([(-.7, .955), (.50, .955), (.525, 1.00), (.50, 1.36), (.46, 1.455), (.36, 1.480), (-.7, 1.495)], .006)
 def tl(x, y, z): return np.maximum(np.maximum(.555 - .055 * step(y, 1.0, 1.45) - z, np.maximum(.585 - y, y - 1.455)), -1.44 + .10 * step(y, .8, 1.4) - (-x) * -1 if False else (x + 1.505 - .10 * step(y, .9, 1.45)))
-s.paint(tl, 'tail', back); s.paint(lambda x, y, z: np.maximum(tl(x, y, z) + .012, np.maximum(y - .845, .640 - y)), 'lamp', back, ('tail',))
+s.paint(tl, 'tail', back); 
 s.paint(lambda x, y, z: glass(z, y), 'black', rw, ('paint',)); s.paint(lambda x, y, z: glass(z, y) + .014, 'glass', rw, ('black',))
 s.line(lambda x, y, z: np.maximum(z - (.548 - .055 * step(y, 1.0, 1.45)), .560 - y), .003, 'gap', lambda x, y, z, nx, ny, nz: (x < -1.35) & (y < 1.5) & (nx < -.2))
 s.paint(PR(poly([R(-.1, .345), R(.42, .345), R(.45, .375), R(.42, .392), R(-.1, .392)], .004)), 'mesh', back)
 s.paint(PR(poly([R(-.176, .712), R(.176, .712), R(.176, .888), R(-.176, .888)], .003)), 'gap', back)
-m = Model(); m.skin('body', s)
+m = Model(); G5 = lambda u, v: lamp(u, v) + .004
+# ---- ヘッドライト: 銀色の箱に、丸い反射鏡（ロービーム）と外側の反射鏡、内側の角に橙のウインカー ----
+L = Lamp(s, 'lamp', lambda x, y, z: (uf(x, z), y), base='mirrorc')
+cu, cv = F(.545, .712); du, dv = FS(1.318, .778); au, av = F(.435, .668)
+L.sink(lambda u, v: bowl(G5, .062, .022)(u, v) + .004 * np.cos((u - cu) * 2 * np.pi / .026) * step(-G5(u, v), .018, .03))
+L.save(m, 'headlight')
+dish(m, 'headlight', L.at(cu, cv, .010), .070, .054, 32, 6)
+dish(m, 'headlight', L.at(du, dv, .014), .047, .038, 52, 10, facets=18)
+dish(m, 'headlight', L.at(au, av, .014), .024, .020, 25, 0, bulb='amber')
+for p in ([(cu - .075, cv - .055), (cu - .052, cv + .01), (cu - .012, cv + .066)], [(cu + .040, cv - .065), (cu + .070, cv), (cu + .058, cv + .085)]):
+    m.add('headlight', 'smokein', L.strip(p, .009, .012, 24), True, sharp=80)
+# フォグランプ
+Fg = Lamp(s, 'foglamp', lambda x, y, z: (uf(x, z), y), base='mirrorc'); Fg.sink(lambda u, v: bowl(fog, .035, .012)(u, v) + .003 * np.cos(u * 2 * np.pi / .018) * step(-fog(u, v), .01, .02)); Fg.save(m, 'foglight')
+dish(m, 'foglight', Fg.at(*F(.510, .346), .010), .027, .024, 18, 0)
+# 後ろの灯火: 赤い縦長のレンズ、下の内側に丸い灯火が2つ
+def side_uv(x, y, z): return ur(x, z), y
+Tl = Lamp(s, 'tail', side_uv, levels=1, base='redin'); Tg = lambda x, y, z: tl(x, y, z)
+Tl.paint(lambda x, y, z: np.maximum(tl(x, y, z) + .014, np.maximum(y - .850, .640 - y)), 'smokein')
+dd = Tl.v.copy(); q = -tl(*dd.T); w2 = -np.maximum(tl(*dd.T) + .014, np.maximum(dd[:, 1] - .850, .640 - dd[:, 1]))
+Tl.v = dd - Tl.normals() * (.016 * step(q, 0, .012) + .022 * step(w2, 0, .010) + .0022 * np.sin(dd[:, 1] * 2 * np.pi / .012) * step(q, .010, .016) * (w2 < 0))[:, None]
+Tl.save(m, 'taillight', cover='redlens')
+for yy, bl in ((.795, 'bulb'), (.700, 'bulb')):
+    zz = .600; xx = s.hit('x', zz, yy, -1); v, t = reflector(.036, .024); v2 = rot(v * [-1, 1, 1], 18, 'y') + [xx + .012, yy, zz]; m.raw('taillight', 'mirrorc', *finish(v2, t[:, ::-1], sharp=80), True)
+    v, t = ball((xx + .014, yy, zz), (.012, .012, .012), 14); m.add('taillight', bl, (v, t), True)
+m.skin('body', s)
 # ---- 付け足す部品 ----
 m.add('plate', 'yplate', box((s.hit('x', 0, .80, -1) - .004, .80, 0), (.012, .165, .330)))
 m.add('plate', 'yplate', box((s.hit('x', 0, .43) + .010, .425, 0), (.012, .165, .330)))
@@ -88,7 +112,7 @@ m.add('scoop', 'dark', (np.array([(1.2565, ys(1.255) + .004, -.128), (1.2565, ys
 for z in (-.06, 0, .06): m.add('scoop', 'paint', box((1.257, ys(1.255) + .014, z), (.006, .026, .008)))
 # ルーフ後端のスポイラー
 def sp(z, dx): return [(-1.36, ys(-1.36, min(z, .44)) - .006, z), (-1.40, ys(-1.40, min(z, .44)) + .020, z), (-1.52 + dx, 1.565 - .04 * (z / .5) ** 2, z), (-1.665 + dx, 1.560 - .05 * (z / .5) ** 2, z), (-1.67 + dx, 1.538 - .05 * (z / .5) ** 2, z), (-1.50 + dx, 1.505 - .04 * (z / .5) ** 2, z)]
-m.add('spoiler', 'paint', loft([sp(0, 0), sp(.2, .004), sp(.36, .015), sp(.46, .035), sp(.51, .07)]), True, sharp=40)
+m.add('spoiler', 'paint', loft([sp(0, 0), sp(.2, .004), sp(.36, .015), sp(.45, .045), sp(.485, .10)]), True, sharp=40)
 m.add('spoiler', 'tail', box((-1.668, 1.549, 0), (.006, .014, .22)))
 # 足まわりの箱・下まわり
 m.add('underbody', 'dark', box((0, .21, 0), (3.0, .10, 1.0)))
@@ -107,10 +131,15 @@ for q in (vis, vis2):
     top_ = [(x, y + .012, s.hit('z', x, y + .012) + .004) for x, y in q]; bot = [(x - .015, y - .055, s.hit('z', x, y - .04) + .026) for x, y in q]
     m.add('visor', 'smoke', (np.array(top_ + bot), grid_faces(2, len(q))), True, sharp=80)
 # エンブレム・ワイパー・アンテナ・マフラー
-xe, ye = 1.565, .735
-for g in (box((0, 0, .026), (.008, .070, .010)), box((0, 0, -.026), (.008, .070, .010)), box((0, .002, 0), (.008, .012, .05))): m.add('emblem', 'chrome', (rot(g[0], 38, 'z') + [xe, ys(xe) + .004, 0], g[1]))
-xr = s.hit('x', 0, .925, -1)
-for g in (box((xr - .005, .925, .018), (.006, .046, .008)), box((xr - .005, .925, -.018), (.006, .046, .008)), box((xr - .005, .926, 0), (.006, .009, .034))): m.add('emblem', 'chrome', g)
+def badge(w, h, f):
+    """銀の H（外枠つき）。f(板の点 (奥行き, 上下, 左右)) → 空間"""
+    rr = lambda q: smooth([(-.5 * w * q, .42 * h * q), (-.42 * w * q, .5 * h * q), (.42 * w * q, .5 * h * q), (.5 * w * q, .42 * h * q), (.42 * w * q, -.42 * h * q), (.34 * w * q, -.5 * h * q), (-.34 * w * q, -.5 * h * q), (-.42 * w * q, -.42 * h * q)], 3)
+    A, B = np.array(rr(1.0)), np.array(rr(.86)); n = len(A); ring = [np.c_[np.full(n, d), P[:, 1], P[:, 0]] for d, P in ((0, A), (.005, A), (.005, B), (0, B), (0, A))]
+    m.add('emblem', 'chrome', (f(np.vstack(ring)), grid_faces(5, n, wrap_m=True)))
+    hh = [(-.37, .42), (-.22, .42), (-.17, .06), (.17, .06), (.22, .42), (.37, .42), (.29, -.42), (.15, -.42), (.16, -.10), (-.16, -.10), (-.15, -.42), (-.29, -.42)]
+    v, t = prism([(a * w, b * h) for a, b in hh], 0, .006); m.add('emblem', 'chrome', (f(v[:, [2, 1, 0]]), t))
+xe = 1.572; badge(.080, .070, lambda v: rot(v, 48, 'z') + [xe, ys(xe) + .002, 0])
+xr = s.hit('x', 0, .925, -1); badge(.062, .054, lambda v: v * [-1, 1, 1] + [xr - .002, .925, 0])
 for a, b in (((1.03, .985, .52), (.93, 1.055, -.02)), ((1.05, .985, -.08), (.93, 1.05, -.56))): m.add('wiper', 'trim', tube([a, b], [.008, .005], 6))
 m.add('wiper', 'trim', tube([(-1.655, .985, .02), (-1.645, 1.03, .36)], [.009, .005], 6))
 m.add('antenna', 'trim', tube([(.12, 1.585, -.36), (-.10, 1.76, -.36)], [.005, .003], 6))
@@ -120,7 +149,7 @@ for z in (.33, -.33):
     m.add('seat', 'trim', box((.08, .66, z), (.50, .13, .50), .92), sharp=50)
     v, t = loft([[(px, .70 + h, z + q * w) for px, q in ((-.10 - h * .28, -1), (-.10 - h * .28 + .12, -.9), (-.10 - h * .28 + .12, .9), (-.10 - h * .28, 1))] for h, w in ((0, .24), (.2, .25), (.48, .23), (.55, .20), (.57, .12), (.74, .12), (.77, .09))]); m.add('seat', 'trim', (v, t), sharp=50)
 g = box((-.98, 1.0, 0), (.14, .56, 1.10), .92); m.add('seat', 'trim', (rot(g[0], 14, 'z', (-.95, .75, 0)), g[1]), sharp=50); m.add('seat', 'trim', box((-.75, .68, 0), (.46, .13, 1.10), .94), sharp=50)
-m.add('cabin', 'trim', box((.80, .90, 0), (.44, .18, 1.20), .82)); m.add('cabin', 'dark', box((-.30, .50, 0), (2.2, .10, 1.24)))
+m.add('cabin', 'trim', box((.70, .885, 0), (.44, .17, 1.12), .82)); m.add('cabin', 'dark', box((-.30, .50, 0), (2.2, .10, 1.24)))
 v, t = lathe([(.170 + .013 * np.cos(a), .013 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 9)[:-1]], 32, 'x', True); m.add('cabin', 'trim', (rot(v, 32, 'z') + [.50, .985, .33], t), sharp=60)
 # 車輪（5本スポーク）
 rr, w = .1778, .165

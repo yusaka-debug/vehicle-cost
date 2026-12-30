@@ -1,6 +1,6 @@
 # 引継ぎ — のりもの維持費（GitHub: vehicle-cost、手元のフォルダ名は jb7-running-cost のまま）
 
-最終更新: 2026-12-30 ／ 現在 **v0.11.0**（コミット済み・未 push。公開中は v0.10.2）
+最終更新: 2026-12-30 ／ 現在 **v0.11.1**（コミット済み・未 push。公開中は v0.10.2）
 
 ## いちばん大事な方針
 **PC でも携帯でも、同じデータが同じように見られること。** これを最優先に作り続ける。
@@ -107,8 +107,10 @@
 
 ## 3Dモデル（v0.11.0〜）
 - ホームの金額の下（`model3dHtml` / `mount3d`）。型式 `modelCode` に合うモデルがある乗り物だけに出る（FL5、JB5〜JB8、MC51）。対応表は `js/viewer3d.js` の `MODELS`
-- モデルは `models/*.glb`（各約1MB）。自作の簡略モデルで、`tools/models/*.py` が寸法と曲線から作る（作り直し: `cd tools/models` → `python fl5.py`。numpy / scipy / scikit-image が要る）。写真や他人のモデルは使っていない
+- モデルは `models/*.glb`（各1.4〜1.8MB）。自作の簡略モデルで、`tools/models/*.py` が寸法と曲線から作る（作り直し: `cd tools/models` → `python fl5.py`。numpy / scipy / scikit-image が要る）。写真や他人のモデルは使っていない
 - 部品名（`body` `wing` `wheel_front` `exhaust` `mirror` など。`_L` は左右反転）と材質名（`paint` `rim` など）を分けてある。**次の段階は、カスタムの記録に合わせてパーツの差し替え・色変えをすること**
+- 灯火（v0.11.1〜）は `kit.py` の `Lamp`：車体から灯火の面を切り抜いて奥へくぼませ、元の面を透明カバー（材質 `lens` / `redlens`）にする。中身は `projector`（丸いレンズ）・`dish`（反射鏡と電球）・`strip`（光る帯）。上端の線は展開図（u,v）で引く（上面にかかる所を x,y で指定すると内側へ飛んで尖る）。文字は `letters` / `decal`
+- 材質ごとの反射の強さ（`envMapIntensity`）は、材質に `envMap` を直接持たせないと効かない
 - three.js（0.170.0、jsdelivr）とモデルは、近くまでスクロールしたときに初めて読み込む。描画の道具は1つを使い回す（携帯は同時に持てる数に限りがある）
 - 横になぞると回転、縦は画面のスクロール（`touch-action: pan-y`）、2本指で拡大。自動回転は1周で止まる
 

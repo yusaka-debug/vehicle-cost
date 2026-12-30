@@ -132,6 +132,92 @@ class Skin:
         p = {'x': (t, B, A), 'z': (A, B, t), 'y': (A, t, B)}[axis]
         k = np.argmax(s.f(*p) < 0); return float(t[k])
 
+class Lamp(Skin):
+    """灯火: 車体から切り抜いた面を細かく分けて、奥へくぼませる（箱）。元の面は透明カバーになる"""
+    def __init__(s, skin, name, uv, levels=2, edge=None, base='black'):
+        k = skin.m == skin.names.index(name); t = skin.t[k]
+        skin.t, skin.m = skin.t[~k], skin.m[~k]
+        u, inv = np.unique(t, return_inverse=True)
+        s.f, s.uv = skin.f, uv; s.v, s.t = skin.v[u], inv.reshape(-1, 3); s.names = [base]
+        for _ in range(levels): s._halve()
+        s.m = np.zeros(len(s.t), int); s.cover = (s.v.copy(), s.t.copy()); s.N = s.normals(); s._fit()
+    def _halve(s):
+        e = np.vstack([s.t[:, [0, 1]], s.t[:, [1, 2]], s.t[:, [2, 0]]]); e.sort(1)
+        ue, inv = np.unique(e, axis=0, return_inverse=True); inv = inv.reshape(-1); n, k = len(s.v), len(s.t)
+        m = s.v[ue].mean(1); cnt = np.bincount(inv); inner = cnt > 1
+        for _ in range(2):
+            g = s.grad(m); st = (s.f(*m.T) / np.maximum((g * g).sum(1), 1e-6))[:, None] * g; m[inner] -= np.clip(st[inner], -.01, .01)
+        s.v = np.vstack([s.v, m]); ab, bc, ca = n + inv[:k], n + inv[k:2 * k], n + inv[2 * k:]; a, b, c = s.t.T
+        s.t = np.vstack([np.stack(q, 1) for q in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca))])
+    def _fit(s):
+        from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+        U = np.stack(s.uv(*s.v.T), 1); q = np.hstack([s.v, s.N]); s._L, s._Q = LinearNDInterpolator(U, q), NearestNDInterpolator(U, q)
+    def at(s, u, v, d=0.0):
+        """展開図の (u,v) にあたる点。d だけ奥"""
+        q = s._L(u, v); q = np.where(np.isnan(q), s._Q(u, v), q); n = q[..., 3:]; return q[..., :3] - n / np.linalg.norm(n, axis=-1, keepdims=True) * np.asarray(d)[..., None]
+    def way(s, pts, d, n=24):
+        """展開図の折れ線を、奥行き d の空間の線に"""
+        P = np.array(pts, float); L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; q = np.linspace(0, L[-1], n)
+        return s.at(np.interp(q, L, P[:, 0]), np.interp(q, L, P[:, 1]), np.full(n, float(d)) if np.isscalar(d) else np.interp(q, L, d))
+    def strip(s, pts, w, d, n=40, across=5, bulge=.003):
+        """展開図の線に沿った帯（導光棒）。w は幅（数値または点ごと）"""
+        P = np.array(pts, float); L = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]; q = np.linspace(0, L[-1], n)
+        c = np.stack([np.interp(q, L, P[:, i]) for i in (0, 1)], 1); t = np.gradient(c, axis=0); t /= np.linalg.norm(t, axis=1)[:, None]; k = np.stack([-t[:, 1], t[:, 0]], 1)
+        W = np.full(n, float(w)) if np.isscalar(w) else np.interp(q, L, w); a = np.linspace(-.5, .5, across)
+        uv = c[:, None] + k[:, None] * (W[:, None] * a)[..., None]
+        v = s.at(uv[..., 0], uv[..., 1], d - bulge * np.cos(a * np.pi)[None] * np.ones((n, 1))).reshape(-1, 3); T = grid_faces(n, across)
+        g = np.cross(v[T[:, 1]] - v[T[:, 0]], v[T[:, 2]] - v[T[:, 0]]).sum(0); return v, T if g @ s.N.mean(0) > 0 else T[:, ::-1]
+    def cutuv(s, g): return lambda x, y, z: g(*s.uv(x, y, z))
+    def sink(s, depth):
+        """depth(u,v) だけ奥へ"""
+        d = depth(*s.uv(*s.v.T)); s.v = s.v - s.normals() * d[:, None]
+    def save(s, m, part, mirror=True, cover='lens', rim=None):
+        fn = np.cross(s.v[s.t[:, 1]] - s.v[s.t[:, 0]], s.v[s.t[:, 2]] - s.v[s.t[:, 0]]); N = np.zeros_like(s.v)
+        for i in range(3): np.add.at(N, s.t[:, i], fn)
+        N /= np.maximum(np.linalg.norm(N, axis=1), 1e-12)[:, None]
+        for i, n in enumerate(s.names):
+            t = s.t[s.m == i]
+            if len(t): u, inv = np.unique(t, return_inverse=True); m.raw(part, n, s.v[u], N[u], inv.reshape(-1, 3), mirror)
+        if cover: m.raw(part + '_cover', cover, s.cover[0], s.N, s.cover[1], mirror)
+def arc(a, b, h, n=8):
+    """展開図の a→b を、上へ h だけふくらませた線"""
+    t = np.linspace(0, 1, n); return [(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q + h * np.sin(np.pi * q)) for q in t]
+def onray(f, x0, R, u, v):
+    """展開図 (u=R*角度, v=高さ) の点 → 上から見た (x,z)。x0 を中心に外から探す"""
+    c, s = np.cos(u / R), np.sin(u / R); r = np.linspace(1.6, .02, 800); k = np.argmax(f(x0 + r * c, np.full_like(r, v), r * s) < 0); return x0 + r[k] * c, r[k] * s
+def bowl(g, D, w):
+    """縁から w の幅で深さ D まで落ちるくぼみ"""
+    return lambda u, v: D * step(-g(u, v), 0, w)
+def letters(txt, h, font='arialbi.ttf', res=48):
+    """文字を横長の四角の集まりにする。戻り値 [(a0,b0,a1,b1)]（中心が原点、高さ h）"""
+    from PIL import Image, ImageDraw, ImageFont
+    f = ImageFont.truetype('C:/Windows/Fonts/' + font, res); bx = f.getbbox(txt); im = Image.new('L', (bx[2] - bx[0], bx[3] - bx[1])); ImageDraw.Draw(im).text((-bx[0], -bx[1]), txt, 255, f)
+    A = np.array(im) > 110; H, Wd = A.shape; k = h / H; out = []
+    for i in range(H):
+        d = np.flatnonzero(np.diff(np.r_[0, A[i].astype(int), 0]))
+        for p, q in zip(d[::2], d[1::2]): out.append(((p - Wd / 2) * k, (H / 2 - i - 1) * k, (q - Wd / 2) * k, (H / 2 - i) * k))
+    return out
+def decal(m, part, mat, rects, at, n):
+    """四角の集まりを面に貼る。at(a,b) は文字の位置から空間の点、n は面の向き"""
+    q = np.array(rects); a = q[:, [0, 2, 2, 0]].ravel(); b = q[:, [1, 1, 3, 3]].ravel(); v = np.asarray(at(a, b), float); i = np.arange(len(q)) * 4
+    t = np.vstack([np.stack([i, i + 1, i + 2], 1), np.stack([i, i + 2, i + 3], 1)]); g = np.cross(v[t[0, 1]] - v[t[0, 0]], v[t[0, 2]] - v[t[0, 0]])
+    m.raw(part, mat, v, np.tile(np.array(n, float), (len(v), 1)), t if g @ np.array(n) > 0 else t[:, ::-1])
+def projector(m, part, c, r, yaw=0, pitch=0, body='black', deep=.03):
+    """丸いレンズの灯火: 筒・金属の輪・ふくらんだレンズ"""
+    for mat, pr in ((body, [(r * 1.32, -deep), (r * 1.32, .006), (r * 1.20, .011), (r * 1.03, .003), (r * 1.03, -deep)]), ('mirrorc', [(r * 1.20, .0112), (r * 1.09, .0085)]), ('bulb', [(r * k, .012 - .014 * k * k) for k in np.linspace(1e-3, 1.02, 9)])):
+        v, t = lathe(pr, 36, 'x'); m.add(part, mat, (aim(v, c, yaw, pitch), t), True, sharp=60)
+def dish(m, part, c, r, d, yaw=0, pitch=0, mat='mirrorc', bulb='bulb', facets=0):
+    """反射鏡の丸いお椀と、中央の電球（遮光の帽子つき）"""
+    v, t = reflector(r, d, facets); m.raw(part, mat, *finish(aim(v, c, yaw, pitch), t, sharp=20 if facets else 80), True)
+    v, t = lathe([(r * 1.0, -.001), (r * 1.0, .004), (r * 1.06, .004), (r * 1.08, -.012)], 40, 'x'); m.add(part, 'chrome', (aim(v, c, yaw, pitch), t), True)
+    k = r * .24; v, t = lathe([(1e-4, -d * .10), (k * .8, -d * .13), (k, -d * .25), (k, -d * .55), (k * .7, -d * .6), (k * .7, -d * .98)], 24, 'x'); m.add(part, bulb, (aim(v, c, yaw, pitch), t), True)
+def reflector(r, d, facets=0, axis='x'):
+    """放物面の反射鏡。facets>0 で縦の面取り"""
+    q = np.linspace(.12, 1, 9); v, t = lathe([(r * k, d * (k * k - 1)) for k in q], facets or 40, axis); return v, t
+def aim(v, at, yaw=0, pitch=0):
+    """+x を向いた部品を向き直して置く"""
+    return rot(rot(v, pitch, 'z'), -yaw, 'y') + np.asarray(at)
+
 # ---------- 単純な形 ----------
 def finish(v, t, flat=False, sharp=35):
     """角の立った所は面ごと、なめらかな所はつないだ法線にする"""
@@ -225,7 +311,7 @@ def ball(c, s, seg=20):
 COL = {  # 色, 金属感, 粗さ（アプリ側 js/viewer3d.js でも同じ名前の材質に置き換える）
     'paint': ('#f2f2ee', 0, .35), 'glass': ('#0c1012', 0, .05), 'black': ('#0b0c0d', 0, .25), 'trim': ('#17191a', 0, .7), 'gap': ('#26292b', 0, .9), 'mesh': ('#101213', .2, .6),
     'chrome': ('#d9dcde', 1, .15), 'silver': ('#a9adb0', .9, .35), 'red': ('#c8102e', 0, .4), 'lamp': ('#dfe6ea', .3, .1), 'led': ('#ffffff', 0, .3), 'tail': ('#b00012', 0, .15), 'tire': ('#141414', 0, .9),
-    'rim': ('#1a1b1d', .6, .4), 'disc': ('#8f9396', .9, .4), 'seat': ('#a5121f', 0, .85), 'gold': ('#c79a3a', .9, .3), 'amber': ('#e07a10', 0, .3), 'matte': ('#202326', .1, .55), 'alloy': ('#7d8184', .8, .45), 'clear': ('#8b979e', 0, .05), 'plate': ('#f4f4f0', 0, .6), 'dark': ('#050606', 0, 1), 'yplate': ('#f2b807', 0, .6), 'smoke': ('#15181a', 0, .1), 'seatb': ('#101112', 0, .85)}
+    'rim': ('#1a1b1d', .6, .4), 'disc': ('#8f9396', .9, .4), 'seat': ('#a5121f', 0, .85), 'gold': ('#c79a3a', .9, .3), 'amber': ('#e07a10', 0, .3), 'matte': ('#202326', .1, .55), 'alloy': ('#7d8184', .8, .45), 'clear': ('#8b979e', 0, .05), 'plate': ('#f4f4f0', 0, .6), 'dark': ('#050606', 0, 1), 'yplate': ('#f2b807', 0, .6), 'smoke': ('#15181a', 0, .1), 'seatb': ('#101112', 0, .85), 'lens': ('#ffffff', 0, .03), 'badge': ('#d4d8db', .3, .3), 'drl': ('#ffffff', 0, .3), 'foglamp': ('#ffffff', 0, .3), 'redlens': ('#a00010', 0, .03), 'tailled': ('#ff2030', 0, .3), 'mirrorc': ('#e4e8ea', 1, .1), 'bulb': ('#dfe8f0', .2, .05), 'house': ('#0a0b0c', 0, .35), 'ledoff': ('#cfd6da', 0, .3), 'redin': ('#c00014', 0, .3), 'smokein': ('#5a5f63', .5, .3)}
 class Model:
     def __init__(s): s.nodes = {}
     def add(s, part, mat, geo, mirror=False, flat=False, sharp=35):
