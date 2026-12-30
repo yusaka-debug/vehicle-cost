@@ -526,7 +526,8 @@ function model3dHtml(v) {
   if (!m) return '';
   return `<section class="hm-3d"><div class="v3-head"><h2>3Dモデル</h2><div class="v3-views">${Object.entries(VIEWS).map(([k, x]) => `<button data-act="v3-view" data-view3="${k}">${x[0]}</button>`).join('')}</div></div>
     <div class="v3" data-v3="${m.file}"><div class="v3-msg">3Dモデルを読み込んでいます…</div></div>
-    <div class="tiny v3-note">${icon('ti-hand-move')}横になぞると回り、2本指で拡大できます。今は標準の姿で、カスタムはまだ反映していません</div></section>`;
+    <div class="tiny v3-note">${icon('ti-hand-move')}横になぞると回り、2本指で拡大できます。今は標準の姿で、カスタムはまだ反映していません</div>${m.credit ? `
+    <div class="tiny v3-credit">3Dデータ: <a href="${m.credit.url}" target="_blank" rel="noopener">${m.credit.title}</a>（作者 <a href="${m.credit.byUrl}" target="_blank" rel="noopener">${m.credit.by}</a>、<a href="${m.credit.licenseUrl}" target="_blank" rel="noopener">${m.credit.license}</a>）を軽量化・色分けして使用</div>` : ''}</section>`;
 }
 let v3 = null, v3io = null;
 function mount3d() {

@@ -2,7 +2,8 @@
 // 横にドラッグで回転、2本指（PC は Ctrl+ホイール）で拡大。縦のスワイプは画面のスクロールのまま。
 // モデルは models/*.glb（tools/models で作る）。材質は名前で決まるので、色やパーツは後から差し替えられる
 const MODELS = {   // 型式 → モデル
-  FL5: { file: 'fl5', name: 'FL5' },
+  FL5: { file: 'fl5', name: 'FL5', credit: {   // CC BY 4.0: 作者・元データ・ライセンス・加工したことの表示が必須。消さない
+    title: '2023 Honda civic type r', url: 'https://sketchfab.com/3d-models/2023-honda-civic-type-r-84a92c8e57344dfc8ac175438267f51c', by: 'DRIVER-FIRE', byUrl: 'https://sketchfab.com/DRIVER-FIRE', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } },
   JB5: { file: 'jb7', name: 'JB7' }, JB6: { file: 'jb7', name: 'JB7' }, JB7: { file: 'jb7', name: 'JB7' }, JB8: { file: 'jb7', name: 'JB7' },
   MC51: { file: 'mc51', name: 'MC51' },
 };
@@ -59,6 +60,8 @@ function setup({ T }) {
     mirrorc: new T.MeshStandardMaterial({ color: '#f2f4f5', roughness: .2, metalness: .72, envMapIntensity: 1.5, side: T.DoubleSide }), chrome: new T.MeshStandardMaterial({ color: '#e6e9eb', roughness: .14, metalness: .95, envMapIntensity: 1.3, side: T.DoubleSide }),
     redlens: P({ color: '#000000', roughness: .03, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: .75 }), tailled: new T.MeshStandardMaterial({ color: '#e8182a', emissive: '#ff1020', emissiveIntensity: .4 }),
     plastic: P({ color: '#1a1c1e', roughness: .62, envMapIntensity: .9 }), tire: new T.MeshStandardMaterial({ color: '#17181a', roughness: .86, envMapIntensity: .8 }), cast: new T.MeshStandardMaterial({ color: '#6b7074', roughness: .5, metalness: .5 }),
+    tailglass: P({ color: '#6a0209', roughness: .06, transparent: true, opacity: .55, envMapIntensity: .8, side: T.DoubleSide, depthWrite: false }), headglass: P({ color: '#0c1013', roughness: .04, transparent: true, opacity: .22, envMapIntensity: .8, side: T.DoubleSide, depthWrite: false }),
+    carpet: new T.MeshStandardMaterial({ color: '#4a0a10', roughness: .95 }),
     taildark: P({ color: '#3a0408', roughness: .25, emissive: '#2a0004', emissiveIntensity: .25 }),
     badge: new T.MeshStandardMaterial({ color: '#dfe3e6', roughness: .28, metalness: .35 }),
     bulb: P({ color: '#8fa3b5', roughness: .03, metalness: .1, clearcoat: 1, envMapIntensity: 1.6 }), house: new T.MeshStandardMaterial({ color: '#0b0c0e', roughness: .32, metalness: .2, side: T.DoubleSide }),

@@ -352,6 +352,7 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .v3-canvas:active { cursor: grabbing; }
 .v3-msg { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 16px; color: #0B0B0B; font-size: 13px; font-weight: 600; }
 .v3-note { padding: 6px 16px 0; }
+.v3-credit { padding: 2px 16px 0; } .v3-credit a { color: inherit; text-decoration: underline; }
 @media (min-width: 900px) {
   main.view-home { max-width: 1360px; padding-top: 0; padding-left: 0; padding-right: 0; }
   .hm { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); }
@@ -368,7 +369,7 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
   .mini-cat { min-height: 52px; font-size: 14px; } .mini-cat b { font-size: 24px; }
   .hm-kpis { margin-top: 22px; } .hm-kpis b { font-size: 32px; } .hm-kpis span { font-size: 12px; }
   .hm-others, .hm-3d { grid-column: 1 / -1; }
-  .hm-3d { margin: 28px 0 0; } .v3-head, .v3-note { padding: 0 24px; } .v3 { height: 480px; }
+  .hm-3d { margin: 28px 0 0; } .v3-head, .v3-note, .v3-credit { padding: 0 24px; } .v3 { height: 480px; }
   .tiles { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin: 2px 0 0; }
   .tiles .tile:last-child:nth-child(odd) { grid-column: auto; }
   .tile { height: 210px; } .tile-foot { left: 20px; right: 20px; bottom: 16px; } .tile-foot b { font-size: 32px; } .tile-foot b + b { font-size: 26px; }

@@ -1,0 +1,9 @@
+fl5.glb
+  This work is based on "2023 Honda civic type r" (https://sketchfab.com/3d-models/2023-honda-civic-type-r-84a92c8e57344dfc8ac175438267f51c)
+  by DRIVER-FIRE (https://sketchfab.com/DRIVER-FIRE)
+  licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  Changes: hidden faces removed, mesh simplified, materials replaced, license plate replaced with a blank plate, ambient occlusion baked (tools/models/fl5_import.py).
+  変更点: 見えない面の削除、面の削減、材質の置き換え、ナンバーを無地の板に交換、陰の計算。
+
+jb7.glb / mc51.glb
+  このアプリのために作った自作モデル（tools/models/jb7.py, mc51.py）
