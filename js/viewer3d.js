@@ -4,13 +4,14 @@
 const JB7 = { file: 'jb7', name: 'JB7', credit: {
   title: 'Honda Life 1/64 scale', url: 'https://www.thingiverse.com/thing:4778081', by: 'dendeba', how: '色分け・改造', byUrl: 'https://www.thingiverse.com/dendeba', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } };
 // 社外パーツ: 別の glb に入れてあり、カスタム表示のときだけ読み込む。key は glb の部品名、hide は付け替えで外す純正部品。
-// tag は部品名の引き出し線: up=true なら名前を上に置く。at は線の先 [x,y,z, 面の向きx,y,z]（モデルの座標。左右は自動で反転）で、こちらを向いているものを使う
+// tag は部品名の引き出し線: up=true なら名前を上に置く。at は線の先 [x,y,z, 面の向きx,y,z]（モデルの座標。左右は自動で反転）で、こちらを向いているものを使う。
+// look は部品へ寄るときの向き [横, 縦]。横は今見ている側に合わせて左右を反転（one=true は反転しない）。half=true は手前の片側だけを枠に収める
 const FL5_PARTS = { file: 'fl5_custom', list: [
-  { key: 'lip', name: 'フロントリップ', tag: { at: [[2.35, .165, .25, 1, .45, 0], [2.03, .165, .885, .6, .45, .8]] } },
-  { key: 'side', name: 'サイドスポイラー', tag: { at: [[-.10, .158, .950, 0, .45, 1]] } },
-  { key: 'aero', name: 'リアスポイラー', hide: 'wing', tag: { up: true, at: [[-2.10, 1.275, .70, -.25, .15, .95], [-2.20, 1.312, .20, -.75, .65, 0]] } },
-  { key: 'rear', name: 'リア下まわり', tag: { at: [[-2.13, .182, .835, -.6, .45, .8]] } },
-  { key: 'strap', name: '牽引ストラップ', tag: { at: [[-2.294, .235, -.43, -1, 0, 0]], one: true } }] };
+  { key: 'lip', name: 'フロントリップ', look: [-26, 11], tag: { at: [[2.35, .165, .25, 1, .45, 0], [2.03, .165, .885, .6, .45, .8]] } },
+  { key: 'side', name: 'サイドスポイラー', look: [-66, 13], half: true, tag: { at: [[-.10, .158, .950, 0, .45, 1]] } },
+  { key: 'aero', name: 'リアスポイラー', hide: 'wing', look: [-150, 18], tag: { up: true, at: [[-2.10, 1.275, .70, -.25, .15, .95], [-2.20, 1.312, .20, -.75, .65, 0]] } },
+  { key: 'rear', name: 'リア下まわり', look: [-156, 11], tag: { at: [[-2.13, .182, .835, -.6, .45, .8]] } },
+  { key: 'strap', name: '牽引ストラップ', look: [-158, 9], tag: { at: [[-2.294, .235, -.43, -1, 0, 0]], one: true } }] };
 /** カスタムの記録の商品名から、どの部品かを見分ける。分からなければ [] */
 export function partsOfTitle(title) {
   const t = String(title || '').normalize('NFKC').replace(/クリップ|グリップ|スリップ|ストリップ|フリップ|ドリップ|トリップ(?=メーター|計)|リップスティック/g, ''), has = r => r.test(t), rear = /リア|リヤ|後部|トランク|rear|trunk/i, side = /サイド|side/i;
@@ -154,7 +155,7 @@ function loadParts(m, parts) {
     const o = g.scene;
     o.traverse(x => { if (x.isMesh && R.mats[x.material.name]) x.material = R.mats[x.material.name]; });
     for (const c of o.children) c.visible = false;
-    m.o.add(o); m.o.updateMatrixWorld(true); return o;
+    m.o.add(o); m.o.updateMatrixWorld(true); m.partsGroup = o; return o;
   }).catch(e => { m.parts = null; throw e; });
   return m.parts;
 }
@@ -172,18 +173,18 @@ async function dress(m, parts, on) {
 // ---------- 部品名の引き出し線（3D の上に重ねる。名前は上か下の余白に並べ、部品へ線を引く） ----------
 const TAG_ROOM = 48;   // 名前を置くために、車の上下に空けておく高さ(px)
 function makeTags(el, parts) {
-  const box = document.createElement('div'); box.className = 'v3-tags'; box.setAttribute('aria-hidden', 'true');   // 同じ内容が下のボタンにあるので、読み上げからは外す
-  box.innerHTML = `<svg>${parts.list.map(() => '<g><path class="h"/><path/><circle r="4.5"/></g>').join('')}</svg>${parts.list.map(p => `<b>${p.name}</b>`).join('')}`;
+  const box = document.createElement('div'); box.className = 'v3-tags'; // 名前は下のボタンと同じ内容なので、読み上げからは外す
+  box.innerHTML = `<button class="back" data-back hidden>全体に戻る</button><svg aria-hidden="true">${parts.list.map(() => '<g><path class="h"/><path/><circle r="4.5"/></g>').join('')}</svg>${parts.list.map(p => `<b data-pick="${p.key}" aria-hidden="true">${p.name}</b>`).join('')}`;
   el.append(box);
   const g = box.querySelectorAll('g'), b = box.querySelectorAll('b');
   const list = parts.list.map((p, i) => ({ p, g: g[i], b: b[i], w: b[i].offsetWidth, h: b[i].offsetHeight, at: p.tag.at.flatMap(a => p.tag.one ? [a] : [a, [a[0], a[1], -a[2], a[3], a[4], -a[5]]]) }));
-  return { box, list };
+  return { box, list, back: box.querySelector('.back') };
 }
 /** 横一列に、線の先の近くへ重ならないように並べる。入りきらなければ2段 */
-function lineUp(row, W) {
+function lineUp(row, W, left = 8) {
   const gap = 6, pad = 8; row.sort((a, b) => a.x - b.x);
   const fit = r => {
-    let x = pad; for (const t of r) { t.l = Math.max(x, Math.min(t.x - t.w / 2, W - pad - t.w)); x = t.l + t.w + gap; }
+    let x = left; for (const t of r) { t.l = Math.max(x, Math.min(t.x - t.w / 2, W - pad - t.w)); x = t.l + t.w + gap; }
     x = W - pad; for (const t of [...r].reverse()) { t.l = Math.min(t.l, x - t.w); x = t.l - gap; }
   };
   const two = row.reduce((s, t) => s + t.w + gap, pad * 2 - gap) > W;
@@ -195,7 +196,7 @@ function drawTags(st, cam, T) {
   const W = el.clientWidth, H = el.clientHeight, v = new T.Vector3(), n = new T.Vector3(), rows = [[], []];
   for (const t of tags.list) {
     let best = .12, hit = null;   // これより横を向いた面は、車体に隠れているとみなして出さない
-    if (m.on?.includes(t.p.key)) for (const a of t.at) {
+    if (m.on?.includes(t.p.key) && (!st.focus || st.focus === t.p.key)) for (const a of t.at) {
       v.set(a[0], a[1], a[2]).applyMatrix4(m.o.matrixWorld); n.set(a[3], a[4], a[5]).normalize().transformDirection(m.o.matrixWorld);
       const d = n.dot(cam.position.clone().sub(v).normalize()); if (d <= best) continue;
       v.project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
@@ -205,13 +206,38 @@ function drawTags(st, cam, T) {
     if (hit) { [t.x, t.y] = hit; rows[t.p.tag.up ? 0 : 1].push(t); }
   }
   rows.forEach((row, low) => {
-    lineUp(row, W);
+    lineUp(row, W, !low && st.focus ? tags.back.offsetWidth + 16 : 8);
     for (const t of row) {
       const y = low ? H - 10 - t.h - t.row * (t.h + 5) : 10 + t.row * (t.h + 5), ex = Math.max(t.l + 10, Math.min(t.x, t.l + t.w - 10)), ey = low ? y : y + t.h;
       t.b.style.transform = `translate(${t.l.toFixed(1)}px,${y.toFixed(1)}px)`;
       const d = `M${t.x.toFixed(1)} ${t.y.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`, [h, l, c] = t.g.children; h.setAttribute('d', d); l.setAttribute('d', d); c.setAttribute('cx', t.x.toFixed(1)); c.setAttribute('cy', t.y.toFixed(1));
     }
   });
+}
+
+/** 部品の形の点（部品へ寄るときに、全体が枠に収まる距離を出すため）。half なら X の符号ごとに分ける */
+function partPoints(m, p, T, side) {
+  const id = p.key + (p.half ? side : ''); m.pts ??= {};
+  if (!m.pts[id] && m.partsGroup) {
+    const a = [], v = new T.Vector3(), b = new T.Box3();
+    for (const c of m.partsGroup.children) if (nodeKey(c) === p.key) c.traverse(x => {
+      const q = x.isMesh && x.geometry.attributes.position; if (!q) return;
+      for (let i = 0; i < q.count; i += 3) { v.fromBufferAttribute(q, i).applyMatrix4(x.matrixWorld); if (!p.half || v.x * side > 0) { a.push(v.clone()); b.expandByPoint(v); } }
+    });
+    if (a.length) m.pts[id] = { a, c: b.getCenter(new T.Vector3()) };
+  }
+  return m.pts[id];
+}
+/** 選んだ部品のほかに薄いベールを掛けて、部品を目立たせる（同じ奥行きの所だけ描き直すので、隠れた所は透けない） */
+function spotlight(m, keys, k) {
+  const { renderer, scene, cam, T } = R, o = m.partsGroup;
+  R.veil ??= (() => { const s = new T.Scene(), q = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(.70, .725, .74, k); }' })); q.frustumCulled = false; s.add(q); return { s, q }; })();
+  R.veil.q.material.uniforms.k.value = k;
+  const was = [...m.o.children, ...o.children].map(c => [c, c.visible]);
+  renderer.autoClear = false; renderer.render(R.veil.s, cam);
+  for (const [c] of was) c.visible = c === o || o.children.includes(c) && keys.includes(nodeKey(c));
+  renderer.render(scene, cam); renderer.autoClear = true;
+  for (const [c, v] of was) c.visible = v;
 }
 
 /** el の中にモデルを出す。戻り値で向きと部品を変えられる */
@@ -224,6 +250,7 @@ export async function showModel(el, file, parts = null, on = []) {
   el.prepend(cv); cv.className = 'v3-canvas';
   scene.add(m.o);
   const st = { el, m, yaw: VIEWS.angle[1], pitch: VIEWS.angle[2], zoom: 1, goal: null, spin: !matchMedia('(prefers-reduced-motion: reduce)').matches, ...keep[file], raf: 0, last: 0, seen: true };
+  st.focus = null; st.w = {};   // w: 部品ごとの寄り具合 0〜1（残りが車全体）
   cur = st; st.file = file; st.tags = parts && makeTags(el, parts);
   const draw = () => {
     const a = T.MathUtils.degToRad(st.yaw), p = T.MathUtils.degToRad(st.pitch), v = T.MathUtils.degToRad(cam.fov / 2), asp = cam.aspect;
@@ -234,9 +261,25 @@ export async function showModel(el, file, parts = null, on = []) {
       const f = X * sa + Z * ca, n = f * cp + Y * sp;
       d = Math.max(d, Math.abs(X * ca - Z * sa) / th + n, Math.abs(Y * cp - f * sp) / tv + n);
     }
-    d = d * 1.03 / st.zoom;
-    cam.position.set(m.center.x + d * Math.sin(-a) * Math.cos(p), m.center.y + d * Math.sin(p), m.center.z + d * Math.cos(a) * Math.cos(p));
-    cam.lookAt(m.center.x, m.center.y - m.size.y * .02, m.center.z); renderer.render(scene, cam); drawTags(st, cam, T);
+    d *= 1.03;
+    // 部品へ寄る: 中心と距離を、車全体と部品の間で混ぜる。距離は今の向きで部品の全体が収まる所
+    const c = m.center.clone(), near = []; let dist = d, rest = 1;
+    for (const [k, w] of Object.entries(st.w)) {
+      const p_ = parts.list.find(x => x.key === k), t = Math.min(1, Math.max(0, sa / .5 + .5)), sides = p_.half ? [[1, t], [-1, 1 - t]] : [[1, 1]];   // 左右に分かれた部品は、車の正面をまたぐときに反対側へなめらかに移る
+      if (w <= .001 || !partPoints(m, p_, T, 1)) continue;
+      for (const [side, u] of sides) {
+        const q = u && partPoints(m, p_, T, side); if (!q) continue;
+        let e = 2.0;   // 小さい部品でも寄りすぎず、まわりが見える距離
+        for (const g of q.a) { const X = g.x - q.c.x, Y = g.y - q.c.y, Z = g.z - q.c.z, f = X * sa + Z * ca, n = f * cp + Y * sp; e = Math.max(e, (Math.abs(X * ca - Z * sa) / th + n) * 1.12, (Math.abs(Y * cp - f * sp) / tv + n) * 1.12); }
+        c.addScaledVector(q.c.clone().sub(m.center), w * u); dist += (e - d) * w * u;
+      }
+      rest -= w; near.push(k);
+    }
+    dist /= st.zoom;
+    cam.position.set(c.x + dist * sa * cp, c.y + dist * sp, c.z + dist * ca * cp);
+    cam.lookAt(c.x, c.y - m.size.y * .02 * rest, c.z); renderer.render(scene, cam);
+    if (near.length) spotlight(m, near, .5 * (1 - rest));
+    drawTags(st, cam, T);
   };
   const tick = t => {
     st.raf = 0;
@@ -246,17 +289,19 @@ export async function showModel(el, file, parts = null, on = []) {
       const k = 1 - Math.exp(-dt * 7); let dy = ((st.goal[0] - st.yaw + 540) % 360 + 360) % 360 - 180; st.yaw += dy * k; st.pitch += (st.goal[1] - st.pitch) * k; st.zoom += (1 - st.zoom) * k;
       if (Math.abs(dy) < .1 && Math.abs(st.goal[1] - st.pitch) < .1) st.goal = null;
     } else if (st.spin) { st.yaw += dt * 14; st.turn = (st.turn || 0) + dt * 14; if (st.turn > 360) st.spin = false; }   // 1周したら止める（電池の節約）
+    let moving = false; const kw = 1 - Math.exp(-dt * 5);
+    for (const k of Object.keys(st.w)) { const g = k === st.focus ? 1 : 0; st.w[k] += (g - st.w[k]) * kw; if (Math.abs(g - st.w[k]) > .002) moving = true; else if (g) st.w[k] = 1; else delete st.w[k]; }
     draw();
-    if ((st.goal || st.spin) && st.seen) kick();
+    if ((st.goal || st.spin || moving) && st.seen) kick();
   };
   const kick = () => { if (!st.raf && st.seen) { st.raf = requestAnimationFrame(tick); } };
   const size = () => { const w = el.clientWidth, h = el.clientHeight; if (!w || !h) return; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); draw(); };
   st.ro = new ResizeObserver(size); st.ro.observe(el);
   st.io = new IntersectionObserver(e => { st.seen = e.at(-1).isIntersecting; if (st.seen) { st.last = 0; kick(); } }); st.io.observe(el);
   // 指・マウス
-  const ps = new Map(); let gap = 0;
+  const ps = new Map(); let gap = 0, tap = null;
   const touch = () => { st.spin = false; st.goal = null; el.dispatchEvent(new CustomEvent('v3-touch')); };
-  cv.onpointerdown = e => { if (e.button) return; ps.set(e.pointerId, [e.clientX, e.clientY]); try { cv.setPointerCapture(e.pointerId); } catch {} touch(); gap = 0; };
+  cv.onpointerdown = e => { if (e.button) return; ps.set(e.pointerId, [e.clientX, e.clientY]); try { cv.setPointerCapture(e.pointerId); } catch {} touch(); gap = 0; tap = ps.size === 1 ? [e.clientX, e.clientY, e.timeStamp] : null; };
   cv.onpointermove = e => {
     const p = ps.get(e.pointerId); if (!p) return;
     const dx = e.clientX - p[0], dy = e.clientY - p[1]; ps.set(e.pointerId, [e.clientX, e.clientY]);
@@ -264,17 +309,48 @@ export async function showModel(el, file, parts = null, on = []) {
     else { st.yaw += dx * .45; st.pitch = Math.min(85, Math.max(-4, st.pitch + dy * .3)); }
     kick();
   };
-  cv.onpointerup = cv.onpointercancel = e => { ps.delete(e.pointerId); gap = 0; };
+  cv.onpointerup = cv.onpointercancel = e => {
+    ps.delete(e.pointerId); gap = 0;
+    if (e.type === 'pointerup' && tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 7 && e.timeStamp - tap[2] < 450) { const k = partAt(e); if (k) api.onPick?.(k); }
+    tap = null;
+  };
+  // 押した所にある部品（車体の陰にあるものは選ばない）
+  const partAt = e => {
+    if (!m.on?.length || !m.partsGroup) return null;
+    const b = cv.getBoundingClientRect(), ray = new T.Raycaster();
+    const vis = x => { for (let q = x; q && q !== m.o; q = q.parent) if (!q.visible) return false; return true; };
+    const list = []; m.partsGroup.traverse(x => { if (x.isMesh && vis(x)) list.push(x); });
+    const body = []; m.o.traverse(x => { if (x.isMesh && vis(x) && !list.includes(x) && x.material !== R.mats.shadow && x.material !== R.mats.inner) body.push(x); });
+    for (const [dx, dy] of [[0, 0], [0, -10], [0, 10], [-10, 0], [10, 0]]) {   // 細い部品でも指で押せるように、まわり 10px も見る
+      ray.setFromCamera(new T.Vector2((e.clientX + dx - b.left) / b.width * 2 - 1, 1 - (e.clientY + dy - b.top) / b.height * 2), cam);
+      const hit = ray.intersectObjects(list, false)[0]; if (!hit) continue;
+      const front = ray.intersectObjects(body, false)[0]; if (front && front.distance < hit.distance - .02) continue;
+      let q = hit.object; while (q.parent !== m.partsGroup) q = q.parent; return nodeKey(q);
+    }
+    return null;
+  };
+  if (st.tags) st.tags.box.onclick = e => { const b = e.target.closest('[data-pick]'); if (b) api.onPick?.(b.dataset.pick); else if (e.target.closest('[data-back]')) api.onPick?.(null); };
   cv.ontouchmove = e => { if (e.touches.length > 1) e.preventDefault(); };   // 2本指は画面の拡大ではなくモデルの拡大
   cv.onwheel = e => { if (!e.ctrlKey) return; e.preventDefault(); touch(); st.zoom = Math.min(3.5, Math.max(.8, st.zoom * Math.exp(-e.deltaY * .01))); kick(); };
   size(); kick();
-  return {
-    partsError,
+  const api = {
+    partsError, onPick: null,
+    /** 部品へ寄る（null で全体へ戻る）。now=true は動きを省く */
+    focus(key, now = false) {
+      const p = key && m.on?.includes(key) ? parts.list.find(x => x.key === key) : null, y = ((st.yaw + 540) % 360 + 360) % 360 - 180;
+      if (!p && !st.focus) return;
+      st.focus = p ? key : null; st.spin = false; st.last = 0;
+      st.goal = p ? [p.tag.one || y <= 0 ? p.look[0] : -p.look[0], p.look[1]] : [VIEWS.angle[1], VIEWS.angle[2]];
+      if (p) st.w[key] ??= 0;
+      st.tags.back.hidden = !p;
+      if (now) { st.w = p ? { [key]: 1 } : {}; [st.yaw, st.pitch] = st.goal; st.zoom = 1; st.goal = null; draw(); } else kick();
+    },
     async dress(list) { await dress(m, parts, list); if (cur === st) { if (!st.raf) draw(); } },
-    view(name) { const v = VIEWS[name]; st.spin = false; st.goal = [v[1], v[2]]; st.last = 0; kick(); },
+    view(name) { const v = VIEWS[name]; st.focus = null; if (st.tags) st.tags.back.hidden = true; st.spin = false; st.goal = [v[1], v[2]]; st.last = 0; kick(); },
     spin(on) { st.spin = on; st.goal = null; st.last = 0; kick(); },
     set(yaw, pitch, zoom = 1) { Object.assign(st, { yaw, pitch, zoom, spin: false, goal: null }); draw(); },
   };
+  return api;
 }
 function stop(st) { keep[st.file] = { yaw: st.yaw, pitch: st.pitch, zoom: st.zoom, spin: st.spin }; cancelAnimationFrame(st.raf); st.ro.disconnect(); st.io.disconnect(); st.tags?.box.remove(); R.scene.remove(st.m.o); if (cur === st) cur = null; }
 export function hideModel() { if (cur) stop(cur); R?.renderer.domElement.remove(); }

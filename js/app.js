@@ -528,14 +528,17 @@ function parts3d(v) {
   const found = new Set(active('custom', v.id).flatMap(r => partsOfTitle(r.title)));
   return m.parts.list.map(p => ({ ...p, on: v.parts3d?.[p.key] ?? found.has(p.key) }));
 }
+let pick3d = null;   // 寄って見ている部品 { vid, key }
 const lookOf = (v, ps) => look3d[v.id] ?? (ps.some(p => p.on) ? 'now' : 'std');
 const dressed = (v, ps = parts3d(v)) => lookOf(v, ps) === 'now' ? ps.filter(p => p.on).map(p => p.key) : [];
 function look3dHtml(v, ps = parts3d(v)) {
   if (!ps.length) return '';
-  const now = lookOf(v, ps) === 'now', any = ps.some(p => p.on);
+  const now = lookOf(v, ps) === 'now', any = ps.some(p => p.on), pick = now && pick3d?.vid === v.id && ps.find(p => p.on && p.key === pick3d.key);
   return `<div class="v3-look" role="group" aria-label="3Dモデルの姿">${[['std', 'ノーマル', !now], ['now', 'いま（カスタム）', now]].map(([k, t, on]) => `<button data-act="v3-look" data-look="${k}" aria-pressed="${on}">${t}</button>`).join('')}</div>${now ? `
-    <div class="v3-parts" role="group" aria-label="付ける部品">${ps.map(p => `<button data-act="v3-part" data-part="${p.key}" aria-pressed="${p.on}">${icon(p.on ? 'ti-check' : 'ti-plus')}${p.name}</button>`).join('')}</div>
-    <div class="tiny v3-hint">${any ? '押すと部品ごとに付け外しできます。最初はカスタムの記録の商品名から選んでいます' : 'カスタムの記録から部品を見つけられませんでした。付けている部品を押してください'}</div>` : ''}`;
+    <div class="v3-parts" role="group" aria-label="社外パーツ">${ps.map(p => `<button data-act="v3-part" data-part="${p.key}" class="${p.on ? 'on' : ''}" aria-pressed="${p === pick}" aria-label="${p.name}${p.on ? 'を拡大' : 'を付ける'}">${icon(p.on ? 'ti-check' : 'ti-plus')}${p.name}</button>`).join('')}</div>
+${pick ? `
+    <div class="v3-act"><button class="btn sm" data-act="v3-pick" data-part="">${icon('ti-arrow-left')}全体に戻る</button><button class="btn sm" data-act="v3-off" data-part="${pick.key}">${icon('ti-x')}${pick.name}を外す</button></div>` : `
+    <div class="tiny v3-hint">${any ? '部品を押すと、その部品に寄って見られます（3Dの名前や部品を押しても同じ）。＋の部品は、押すと付きます' : 'カスタムの記録から部品を見つけられませんでした。付けている部品を押してください'}</div>`}` : ''}`;
 }
 function model3dHtml(v) {
   const m = modelFor(v.modelCode);
@@ -560,15 +563,20 @@ function mount3d() {
 async function load3d(el) {
   const msg = el.querySelector('.v3-msg'); msg.hidden = false; msg.textContent = '3Dモデルを読み込んでいます…';
   const v = vehicles().find(x => x.id === state.vid);
-  try { const c = await showModel(el, el.dataset.v3, modelFor(v.modelCode)?.parts, dressed(v)); if (c) { v3 = c; msg.hidden = true; if (c.partsError) partsFailed(v, c.partsError); } }
+  try { const c = await showModel(el, el.dataset.v3, modelFor(v.modelCode)?.parts, dressed(v)); if (c) { v3 = c; msg.hidden = true; c.onPick = pickPart; if (pick3d?.vid === v.id) c.focus(pick3d.key, true); if (c.partsError) partsFailed(v, c.partsError); } }
   catch (err) { console.error(err); msg.innerHTML = '3Dモデルを読み込めませんでした。通信できる所でもう一度お試しください<br><button class="btn sm" data-act="v3-retry">もう一度</button>'; }
 }
 
 const partsFailed = (v, err) => { console.error(err); look3d[v.id] = 'std'; redrawLook(v); toast('カスタムの部品を読み込めませんでした。通信できる所でもう一度お試しください'); };
 function redrawLook(v) { const el = $main.querySelector('[data-v3look]'); if (el) el.innerHTML = look3dHtml(v); }
-async function setLook(change) {
-  change(); const v = vehicles().find(x => x.id === state.vid); redrawLook(v);
-  try { await v3?.dress(dressed(v)); } catch (err) { partsFailed(v, err); }
+/** 部品へ寄る。null なら全体へ戻る */
+function pickPart(key) {
+  const v = vehicles().find(x => x.id === state.vid); pick3d = key ? { vid: v.id, key } : null; redrawLook(v); v3?.focus(key);
+  if (key) $main.querySelector('[data-v3]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });   // 下のボタンで選んだとき、3D が画面の外なら見える所へ
+}
+async function setLook(change, pick = null) {
+  change(); pick3d = pick && { vid: state.vid, key: pick }; const v = vehicles().find(x => x.id === state.vid); redrawLook(v); if (!pick) v3?.focus(null);
+  try { await v3?.dress(dressed(v)); if (pick && pick3d?.key === pick) pickPart(pick); } catch (err) { partsFailed(v, err); }
 }
 
 // ---------- 長押しプレビュー ----------
@@ -1283,12 +1291,14 @@ $main.addEventListener('click', async e => {
       if (r === 'granted') notifyShaken();
       render(); return;
     }
-    if (a === 'v3-view') return v3?.view(act.dataset.view3);
+    if (a === 'v3-view') { if (pick3d) { pick3d = null; redrawLook(vehicles().find(x => x.id === state.vid)); } return v3?.view(act.dataset.view3); }
     if (a === 'v3-look') return setLook(() => { look3d[state.vid] = act.dataset.look; });
-    if (a === 'v3-part') return setLook(() => {
-      const v = vehicles().find(x => x.id === state.vid), k = act.dataset.part, on = !parts3d(v).find(p => p.key === k).on;
-      look3d[state.vid] = 'now'; updateSettings({ parts3d: { ...v.parts3d, [k]: on } }); scheduleSync();
-    });
+    if (a === 'v3-pick') return pickPart(act.dataset.part || null);
+    if (a === 'v3-part' || a === 'v3-off') {
+      const v = vehicles().find(x => x.id === state.vid), k = act.dataset.part, on = a === 'v3-part';
+      if (on && parts3d(v).find(p => p.key === k).on) return pickPart(pick3d?.vid === v.id && pick3d.key === k ? null : k);   // 付いている部品: 寄る。もう一度押すと全体へ
+      return setLook(() => { look3d[state.vid] = 'now'; updateSettings({ parts3d: { ...v.parts3d, [k]: on } }); scheduleSync(); }, on ? k : null);
+    }
     if (a === 'v3-retry') return load3d($main.querySelector('[data-v3]'));
     if (a === 'rem-record') return openForm('maint', null, { prefill: { title: act.dataset.name } });
     if (a === 'help-to') { const el = $main.querySelector('#' + act.dataset.to); if (el) el.scrollIntoView({ behavior: 'smooth' }); return; }
