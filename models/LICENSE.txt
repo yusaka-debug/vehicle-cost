@@ -5,5 +5,12 @@ fl5.glb
   Changes: hidden faces removed, mesh simplified, materials replaced, license plate replaced with a blank plate, ambient occlusion baked (tools/models/fl5_import.py).
   変更点: 見えない面の削除、面の削減、材質の置き換え、ナンバーを無地の板に交換、陰の計算。
 
-jb7.glb / mc51.glb
-  このアプリのために作った自作モデル（tools/models/jb7.py, mc51.py）
+mc51.glb
+  This work is based on "CBR 250 RR" (https://sketchfab.com/3d-models/cbr-250-rr-4a5fa19523804940a8bbf4f2c19a4d3e)
+  by adi.ideku (https://sketchfab.com/adi.ideku)
+  licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  Changes: paddock stand removed and bike leveled, hidden faces removed, mesh simplified, repainted, lights / wheel stripes / blank license plate added, ambient occlusion baked (tools/models/cbr_import.py).
+  変更点: 整備用スタンドを外して両輪を接地、見えない面の削除、面の削減、色の変更、灯火の縁・車輪の線・無地のナンバーの追加、陰の計算。
+
+jb7.glb
+  このアプリのために作った自作モデル（tools/models/jb7.py）

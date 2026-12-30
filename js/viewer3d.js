@@ -5,7 +5,8 @@ const MODELS = {   // 型式 → モデル
   FL5: { file: 'fl5', name: 'FL5', credit: {   // CC BY 4.0: 作者・元データ・ライセンス・加工したことの表示が必須。消さない
     title: '2023 Honda civic type r', url: 'https://sketchfab.com/3d-models/2023-honda-civic-type-r-84a92c8e57344dfc8ac175438267f51c', by: 'DRIVER-FIRE', byUrl: 'https://sketchfab.com/DRIVER-FIRE', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } },
   JB5: { file: 'jb7', name: 'JB7' }, JB6: { file: 'jb7', name: 'JB7' }, JB7: { file: 'jb7', name: 'JB7' }, JB8: { file: 'jb7', name: 'JB7' },
-  MC51: { file: 'mc51', name: 'MC51' },
+  MC51: { file: 'mc51', name: 'MC51', credit: {
+    title: 'CBR 250 RR', url: 'https://sketchfab.com/3d-models/cbr-250-rr-4a5fa19523804940a8bbf4f2c19a4d3e', by: 'adi.ideku', byUrl: 'https://sketchfab.com/adi.ideku', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } },
 };
 /** 型式に合うモデル（「6BA-FL5」のような書き方も可）。無ければ null */
 export function modelFor(code) {
@@ -51,6 +52,7 @@ function setup({ T }) {
   const mats = {
     paint: P({ color: '#dedfdd', roughness: .42, clearcoat: 1, clearcoatRoughness: .06 }),
     matte: P({ color: '#24282c', roughness: .5, metalness: .15, clearcoat: .25, clearcoatRoughness: .5, envMapIntensity: 1.1 }),
+    wrap: P({ color: '#ffffff', roughness: .5, metalness: .15, clearcoat: .25, clearcoatRoughness: .5, envMapIntensity: 1.1 }),   // つや消しの車体に模様の画像を貼ったもの（画像はモデルが持つ）
     glass: P({ color: '#0b1013', roughness: .17, metalness: 0, transparent: true, opacity: .8, envMapIntensity: .3, side: T.DoubleSide, depthWrite: false }),
     clear: P({ color: '#5b6870', roughness: .04, transparent: true, opacity: .38, side: T.DoubleSide, depthWrite: false }),
     alloy: new T.MeshStandardMaterial({ color: '#a4a9ad', roughness: .38, metalness: .55 }), rim: new T.MeshStandardMaterial({ color: '#1b1c1e', roughness: .35, metalness: .4 }),
@@ -106,10 +108,11 @@ async function loadModel(file) {
   if (!cache.has(file)) {
     const p = R.loader.loadAsync(`models/${file}.glb`).then(g => {
       const o = g.scene;
+      o.traverse(m => { if (m.isMesh && m.material.name === 'wrap' && m.material.map) { R.mats.wrap.map = m.material.map; R.mats.wrap.map.anisotropy = 4; R.mats.wrap.needsUpdate = true; } });
       o.traverse(m => { if (m.isMesh && R.mats[m.material.name]) m.material = R.mats[m.material.name]; if (m.isMesh && m.material.name === 'seat') m.material.side = R.T.DoubleSide; });
       o.traverse(m => { const g = m.geometry; if (g && !g.attributes._ao) g.setAttribute('_ao', new R.T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); });   // 陰のない古いモデルでも真っ黒にしない
       // 車体の裏側に暗い内張りを付ける（無いと、窓ごしに背景が透けて白く見える）
-      const skin = []; o.traverse(m => { if (m.isMesh && ['paint', 'black', 'plastic'].includes(m.material.name) && /^body/.test(m.name + ' ' + m.parent.name)) skin.push(m); });
+      const skin = []; o.traverse(m => { const nm = m.name + ' ' + (m.parent?.name || ''); if (m.isMesh && (['paint', 'black', 'plastic'].includes(m.material.name) && /^body/.test(nm) || /^shell/.test(nm))) skin.push(m); });
       for (const m of skin) { const i = new R.T.Mesh(m.geometry, R.mats.inner); m.add(i); }
       o.rotation.y = -Math.PI / 2;   // 前を手前に向ける
       o.updateMatrixWorld(true);
