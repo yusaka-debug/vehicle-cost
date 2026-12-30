@@ -298,12 +298,12 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(rgba(0,0,0,.5), transparent 26%, transparent 58%, rgba(0,0,0,.75)); }
 .hero-bar, .hero-foot { position: absolute; z-index: 2; left: 16px; right: 16px; display: flex; justify-content: space-between; gap: 12px; }
 .hero-bar { top: calc(12px + env(safe-area-inset-top)); align-items: center; }
-.hero-bar h1 { margin: 0; font-size: 15px; font-weight: 700; }
+.hero-bar h1 { margin: 0; min-width: 0; font-size: clamp(17px, 5.7vw, 22px); }
+.hero-bar .sync-pill { flex: none; }
 .hero-bar .sync-pill, .hero-bar .sync-pill.ok { background: rgba(0,0,0,.55); color: #fff; }
 .hero-bar .sync-pill.error { background: #E2001A; color: #fff; }
-.hero .tag { top: calc(50px + env(safe-area-inset-top)); }
+.hero .tag { top: calc(66px + env(safe-area-inset-top)); }
 .hero-foot { bottom: 14px; align-items: flex-end; flex-wrap: wrap; row-gap: 6px; }
-.hero-foot .plate { min-width: 0; }
 .hero-total { flex: none; margin-left: auto; text-align: right; line-height: 1; }
 .hero-total small { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
 .hero-total b { font: italic 800 clamp(38px, 12vw, 48px)/.95 var(--num); }
@@ -341,13 +341,24 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .quick .btn + .btn { flex: 0 0 34%; border-left: 1px solid #3A3D3F; }
 .quick .btn i, .quick .btn.primary i { color: var(--yellow); font-size: 20px; }
 @media (max-width: 899px) { main.view-home { padding-bottom: calc(var(--navh) + var(--quickh) + 20px + env(safe-area-inset-bottom)); } }
+/* 3Dモデル */
+.hm-3d { margin: 22px -16px 0; }
+.v3-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 0 16px; margin-bottom: 8px; }
+.v3-head h2 { margin: 0; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.v3-views { display: flex; gap: 4px; }
+.v3-views button { min-height: 36px; padding: 4px 10px; border: 0; border-radius: var(--r); background: var(--card2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.v3 { position: relative; height: 270px; overflow: hidden; background: radial-gradient(120% 90% at 50% 25%, #B4BABE, #7B8287 60%, #575D62); }
+.v3-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.v3-canvas:active { cursor: grabbing; }
+.v3-msg { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 16px; color: #0B0B0B; font-size: 13px; font-weight: 600; }
+.v3-note { padding: 6px 16px 0; }
 @media (min-width: 900px) {
   main.view-home { max-width: 1360px; padding-top: 0; padding-left: 0; padding-right: 0; }
   .hm { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); }
   .hero, .hero.nophoto { height: 460px; margin: 0; }
   .hero-bar, .hero-foot { left: 24px; right: 24px; } .hero-bar { top: 20px; } .hero-foot { bottom: 22px; }
-  .hero-total b { font-size: 68px; } .plate { font-size: 28px; }
-  .hero .tag { top: 62px; }
+  .hero-total b { font-size: 68px; } .hero-bar h1 { font-size: 28px; }
+  .hero .tag { top: 82px; }
   .hm-top > .shaken-alert { margin: 0; padding: 12px 24px; }
   .hm-top > .loan-strip { margin: 16px 24px 0; width: calc(100% - 48px); }
   .hm-info { padding: 24px 32px; }
@@ -356,7 +367,8 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
   .stack-bar { height: 22px; margin: 12px 4px 10px; }
   .mini-cat { min-height: 52px; font-size: 14px; } .mini-cat b { font-size: 24px; }
   .hm-kpis { margin-top: 22px; } .hm-kpis b { font-size: 32px; } .hm-kpis span { font-size: 12px; }
-  .hm-others { grid-column: 1 / -1; }
+  .hm-others, .hm-3d { grid-column: 1 / -1; }
+  .hm-3d { margin: 28px 0 0; } .v3-head, .v3-note { padding: 0 24px; } .v3 { height: 480px; }
   .tiles { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin: 2px 0 0; }
   .tiles .tile:last-child:nth-child(odd) { grid-column: auto; }
   .tile { height: 210px; } .tile-foot { left: 20px; right: 20px; bottom: 16px; } .tile-foot b { font-size: 32px; } .tile-foot b + b { font-size: 26px; }

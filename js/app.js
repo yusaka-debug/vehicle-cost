@@ -11,6 +11,7 @@ import { storeFile, delBlob, discardFiles, fmtSize, isPdf, isImage, getBlob } fr
 import { readMaintDoc } from './docread.js';
 import { helpHtml } from './help.js';
 import { dateInput } from './datepick.js';
+import { modelFor, showModel, hideModel, VIEWS } from './viewer3d.js';
 import { loanSchedule, loanStatus, manYen } from './loan.js';
 import { syncLink, parseSyncLink, qrSvg, readQrFromFile, scanWithCamera, cameraAvailable } from './syncqr.js';
 import { parseWorkbook, applyImport, exportWorkbook, exportJSON, importJSON, jsonAddInfo } from './excel.js';
@@ -478,10 +479,9 @@ function renderHome() {
       <section class="hm-top">
         <div class="hero ${v.photo?.id ? '' : 'nophoto'}" data-peek="${h(v.id)}">
           ${photoBox(v, 'cover')}
-          <div class="hero-bar"><h1>のりもの維持費</h1>${syncPill()}</div>
+          <div class="hero-bar"><h1 class="plate ${plateCls(v)}">${nameHtml(v)}</h1>${syncPill()}</div>
           ${tag(v.id)}
-          <div class="hero-foot"><span class="plate ${plateCls(v)}">${nameHtml(v)}</span>
-            <span class="hero-total"><small>総額</small><b>${yen(t.grand)}</b></span></div>
+          <div class="hero-foot"><span class="hero-total"><small>総額</small><b>${yen(t.grand)}</b></span></div>
         </div>
         ${shakenBanners()}
         ${splitCard(v.id)}
@@ -508,6 +508,7 @@ function renderHome() {
           ${v.loan ? '' : `<button class="link" data-act="open-loan" data-loan-vid="${h(v.id)}">${icon('ti-building-bank')}ローンを登録</button>`}
           ${v.photo?.id ? `<span>${icon('ti-hand-finger')}写真を長押しでメンテのお知らせ</span>` : `<label class="link">${icon('ti-photo-plus')}写真を登録<input type="file" accept="image/*" data-vphoto hidden></label>`}</div>
       </section>
+      ${model3dHtml(v)}
       <section class="hm-others">
         ${others.length ? `<div class="tiles">${others.map(({ v: o, t: ot }) => `<button class="tile" data-vid="${h(o.id)}" data-peek="${h(o.id)}" aria-label="${h(fullName(o))} に切り替え">
           ${photoBox(o, 'cover')}${tag(o.id)}<span class="tile-foot"><b>${nameHtml(o)}</b><b>${yen(ot.grand)}</b></span></button>`).join('')}</div>` : ''}
@@ -516,6 +517,32 @@ function renderHome() {
       </section>
     </div>`;
   hydratePhotos($main);
+  mount3d();
+}
+
+// ---------- 3Dモデル（金額の下）。型式に合うモデルがある乗り物だけ ----------
+function model3dHtml(v) {
+  const m = modelFor(v.modelCode);
+  if (!m) return '';
+  return `<section class="hm-3d"><div class="v3-head"><h2>3Dモデル</h2><div class="v3-views">${Object.entries(VIEWS).map(([k, x]) => `<button data-act="v3-view" data-view3="${k}">${x[0]}</button>`).join('')}</div></div>
+    <div class="v3" data-v3="${m.file}"><div class="v3-msg">3Dモデルを読み込んでいます…</div></div>
+    <div class="tiny v3-note">${icon('ti-hand-move')}横になぞると回り、2本指で拡大できます。今は標準の姿で、カスタムはまだ反映していません</div></section>`;
+}
+let v3 = null, v3io = null;
+function mount3d() {
+  v3io?.disconnect(); v3io = null; v3 = null;
+  const el = $main.querySelector('[data-v3]');
+  if (!el) return hideModel();
+  v3io = new IntersectionObserver(es => {   // 近くまでスクロールしたら読み込む
+    if (!es.some(x => x.isIntersecting)) return;
+    v3io.disconnect(); load3d(el);
+  }, { rootMargin: '250px 0px' });
+  v3io.observe(el);
+}
+async function load3d(el) {
+  const msg = el.querySelector('.v3-msg'); msg.hidden = false; msg.textContent = '3Dモデルを読み込んでいます…';
+  try { const c = await showModel(el, el.dataset.v3); if (c) { v3 = c; msg.hidden = true; } }
+  catch (err) { console.error(err); msg.innerHTML = '3Dモデルを読み込めませんでした。通信できる所でもう一度お試しください<br><button class="btn sm" data-act="v3-retry">もう一度</button>'; }
 }
 
 // ---------- 長押しプレビュー ----------
@@ -1230,6 +1257,8 @@ $main.addEventListener('click', async e => {
       if (r === 'granted') notifyShaken();
       render(); return;
     }
+    if (a === 'v3-view') return v3?.view(act.dataset.view3);
+    if (a === 'v3-retry') return load3d($main.querySelector('[data-v3]'));
     if (a === 'rem-record') return openForm('maint', null, { prefill: { title: act.dataset.name } });
     if (a === 'help-to') { const el = $main.querySelector('#' + act.dataset.to); if (el) el.scrollIntoView({ behavior: 'smooth' }); return; }
     if (a === 'to-settings') return go('settings');
