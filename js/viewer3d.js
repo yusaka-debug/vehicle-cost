@@ -3,8 +3,23 @@
 // モデルは models/*.glb（tools/models で作る）。材質は名前で決まるので、色やパーツは後から差し替えられる
 const JB7 = { file: 'jb7', name: 'JB7', credit: {
   title: 'Honda Life 1/64 scale', url: 'https://www.thingiverse.com/thing:4778081', by: 'dendeba', how: '色分け・改造', byUrl: 'https://www.thingiverse.com/dendeba', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } };
+// 社外パーツ: 別の glb に入れてあり、カスタム表示のときだけ読み込む。key は glb の部品名、hide は付け替えで外す純正部品
+const FL5_PARTS = { file: 'fl5_custom', list: [
+  { key: 'lip', name: 'フロントリップ' }, { key: 'side', name: 'サイドスポイラー' }, { key: 'aero', name: 'リアスポイラー', hide: 'wing' }, { key: 'rear', name: 'リア下まわり' }, { key: 'strap', name: '牽引ストラップ' }] };
+/** カスタムの記録の商品名から、どの部品かを見分ける。分からなければ [] */
+export function partsOfTitle(title) {
+  const t = String(title || '').normalize('NFKC').replace(/クリップ|グリップ|スリップ|ストリップ|フリップ|ドリップ|トリップ(?=メーター|計)|リップスティック/g, ''), has = r => r.test(t), rear = /リア|リヤ|後部|トランク|rear|trunk/i, side = /サイド|side/i;
+  if (has(/ストラップ|牽引|けん引|トーイング|tow\s?(strap|hook)/i)) return ['strap'];
+  if (has(/GT\s?(ウイング|ウィング|wing)/i) || has(rear) && has(/ウイング|ウィング|トランク|wing|trunk/i)) return ['aero'];
+  if (has(/ディフューザー|diffuser/i) || has(rear) && has(/サイド|アンダー|リップ|カナード|side|under|lip/i)) return ['rear'];
+  if (has(rear) && has(/スポイラー|spoiler/i)) return ['aero'];
+  if (has(side) && has(/スポイラー|ステップ|スカート|リップ|アンダー|エクステンション|spoiler|skirt|step|sill|lip|extension/i)) return ['side'];
+  if (has(/リップ|\blip\b/i) || has(/フロント|front/i) && has(/スポイラー|アンダー|スプリッター|spoiler|splitter/i)) return ['lip'];
+  if (has(/エアロ|ボディキット|body\s?kit|aero/i)) return ['lip', 'side', 'rear'];
+  return [];
+}
 const MODELS = {   // 型式 → モデル
-  FL5: { file: 'fl5', name: 'FL5', credit: {   // CC BY 4.0: 作者・元データ・ライセンス・加工したことの表示が必須。消さない
+  FL5: { file: 'fl5', name: 'FL5', parts: FL5_PARTS, credit: {   // CC BY 4.0: 作者・元データ・ライセンス・加工したことの表示が必須。消さない
     title: '2023 Honda civic type r', url: 'https://sketchfab.com/3d-models/2023-honda-civic-type-r-84a92c8e57344dfc8ac175438267f51c', by: 'DRIVER-FIRE', byUrl: 'https://sketchfab.com/DRIVER-FIRE', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } },
   JB5: JB7, JB6: JB7, JB7, JB8: JB7,
   MC51: { file: 'mc51', name: 'MC51', credit: {
@@ -63,6 +78,7 @@ function setup({ T }) {
     lens: P({ color: '#000000', roughness: .03, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: .75 }),
     mirrorc: new T.MeshStandardMaterial({ color: '#f2f4f5', roughness: .2, metalness: .72, envMapIntensity: 1.5, side: T.DoubleSide }), chrome: new T.MeshStandardMaterial({ color: '#e6e9eb', roughness: .14, metalness: .95, envMapIntensity: 1.3, side: T.DoubleSide }),
     redlens: P({ color: '#000000', roughness: .03, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: .75 }), tailled: new T.MeshStandardMaterial({ color: '#e8182a', emissive: '#ff1020', emissiveIntensity: .4 }),
+    gloss: P({ color: '#08090a', roughness: .16, clearcoat: 1, clearcoatRoughness: .04, envMapIntensity: .85, side: T.DoubleSide }),   // つやのある黒（社外パーツ）
     plastic: P({ color: '#1a1c1e', roughness: .62, envMapIntensity: .9 }), tire: new T.MeshStandardMaterial({ color: '#17181a', roughness: .86, envMapIntensity: .8 }), cast: new T.MeshStandardMaterial({ color: '#6b7074', roughness: .5, metalness: .5 }),
     tailglass: P({ color: '#6a0209', roughness: .06, transparent: true, opacity: .55, envMapIntensity: .8, side: T.DoubleSide, depthWrite: false }), headglass: P({ color: '#0c1013', roughness: .04, transparent: true, opacity: .22, envMapIntensity: .8, side: T.DoubleSide, depthWrite: false }),
     carpet: new T.MeshStandardMaterial({ color: '#4a0a10', roughness: .95 }),
@@ -114,7 +130,7 @@ async function loadModel(file) {
       o.traverse(m => { if (m.isMesh && R.mats[m.material.name]) m.material = R.mats[m.material.name]; if (m.isMesh && m.material.name === 'seat') m.material.side = R.T.DoubleSide; });
       o.traverse(m => { const g = m.geometry; if (g && !g.attributes._ao) g.setAttribute('_ao', new R.T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); });   // 陰のない古いモデルでも真っ黒にしない
       // 車体の裏側に暗い内張りを付ける（無いと、窓ごしに背景が透けて白く見える）
-      const skin = []; o.traverse(m => { const nm = m.name + ' ' + (m.parent?.name || ''); if (m.isMesh && (['paint', 'black', 'plastic'].includes(m.material.name) && /^body/.test(nm) || /^shell/.test(nm))) skin.push(m); });
+      const skin = []; o.traverse(m => { const nm = m.name + ' ' + (m.parent?.name || ''); if (m.isMesh && (['paint', 'black', 'plastic'].includes(m.material.name) && /^(body|wing)/.test(nm) || /^shell/.test(nm))) skin.push(m); });
       for (const m of skin) { const i = new R.T.Mesh(m.geometry, R.mats.inner); m.add(i); }
       o.rotation.y = -Math.PI / 2;   // 前を手前に向ける
       o.updateMatrixWorld(true);
@@ -127,9 +143,30 @@ async function loadModel(file) {
   return cache.get(file);
 }
 
-/** el の中にモデルを出す。戻り値で向きを変えられる */
-export async function showModel(el, file) {
+/** 社外パーツ（車体と同じ座標で作ってある）を読み込んで車体に付ける。1回だけ */
+function loadParts(m, parts) {
+  m.parts ??= R.loader.loadAsync(`models/${parts.file}.glb`).then(g => {
+    const o = g.scene;
+    o.traverse(x => { if (x.isMesh && R.mats[x.material.name]) x.material = R.mats[x.material.name]; });
+    for (const c of o.children) c.visible = false;
+    m.o.add(o); m.o.updateMatrixWorld(true); return o;
+  }).catch(e => { m.parts = null; throw e; });
+  return m.parts;
+}
+const nodeKey = n => n.name.replace(/_L$/, '');
+/** on = 付ける部品の key の一覧（空ならノーマル） */
+async function dress(m, parts, on) {
+  if (!parts) return;
+  m.want = on; const o = on.length ? await loadParts(m, parts) : m.parts && await m.parts.catch(() => null); if (m.want !== on) return;   // 読み込み中に押し直されたら、後の方に従う
+  if (o) for (const c of o.children) c.visible = on.includes(nodeKey(c));
+  const off = parts.list.filter(p => p.hide && on.includes(p.key)).map(p => p.hide);
+  for (const c of m.o.children) if (c !== o) c.visible = !off.includes(nodeKey(c));
+}
+
+/** el の中にモデルを出す。戻り値で向きと部品を変えられる */
+export async function showModel(el, file, parts = null, on = []) {
   const m = await loadModel(file);
+  let partsError = null; await dress(m, parts, on).catch(e => { partsError = e; });   // 部品だけ読めないときは、ノーマルのまま出す
   if (!el.isConnected) return null;
   hideModel();
   const { T, renderer, scene, cam } = R, cv = renderer.domElement;
@@ -181,6 +218,8 @@ export async function showModel(el, file) {
   cv.onwheel = e => { if (!e.ctrlKey) return; e.preventDefault(); touch(); st.zoom = Math.min(3.5, Math.max(.8, st.zoom * Math.exp(-e.deltaY * .01))); kick(); };
   size(); kick();
   return {
+    partsError,
+    async dress(list) { await dress(m, parts, list); if (cur === st) { if (!st.raf) draw(); } },
     view(name) { const v = VIEWS[name]; st.spin = false; st.goal = [v[1], v[2]]; st.last = 0; kick(); },
     spin(on) { st.spin = on; st.goal = null; st.last = 0; kick(); },
     set(yaw, pitch, zoom = 1) { Object.assign(st, { yaw, pitch, zoom, spin: false, goal: null }); draw(); },

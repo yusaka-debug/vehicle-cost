@@ -351,6 +351,13 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
 .v3-canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .v3-canvas:active { cursor: grabbing; }
 .v3-msg { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 16px; color: #0B0B0B; font-size: 13px; font-weight: 600; }
+.v3-look { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px 16px 0; }
+.v3-look button { min-height: 44px; padding: 6px 10px; border: 0; border-radius: var(--r); background: var(--card2); font-size: 15px; font-weight: 700; }
+.v3-look button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.v3-parts { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 16px 0; }
+.v3-parts button { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--r); background: transparent; color: var(--text2); font-size: 13px; font-weight: 600; }
+.v3-parts button[aria-pressed="true"] { border-color: currentColor; color: inherit; background: var(--card2); }
+.v3-hint { padding: 6px 16px 0; }
 .v3-note { padding: 6px 16px 0; }
 .v3-credit { padding: 2px 16px 0; } .v3-credit a { color: inherit; text-decoration: underline; }
 @media (min-width: 900px) {
@@ -369,7 +376,7 @@ table.t th:first-child, table.t td:first-child { text-align: left; }
   .mini-cat { min-height: 52px; font-size: 14px; } .mini-cat b { font-size: 24px; }
   .hm-kpis { margin-top: 22px; } .hm-kpis b { font-size: 32px; } .hm-kpis span { font-size: 12px; }
   .hm-others, .hm-3d { grid-column: 1 / -1; }
-  .hm-3d { margin: 28px 0 0; } .v3-head, .v3-note, .v3-credit { padding: 0 24px; } .v3 { height: 480px; }
+  .hm-3d { margin: 28px 0 0; } .v3-head, .v3-note, .v3-credit, .v3-look, .v3-parts, .v3-hint { padding-left: 24px; padding-right: 24px; } .v3-look { max-width: 480px; } .v3 { height: 480px; }
   .tiles { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin: 2px 0 0; }
   .tiles .tile:last-child:nth-child(odd) { grid-column: auto; }
   .tile { height: 210px; } .tile-foot { left: 20px; right: 20px; bottom: 16px; } .tile-foot b { font-size: 32px; } .tile-foot b + b { font-size: 26px; }

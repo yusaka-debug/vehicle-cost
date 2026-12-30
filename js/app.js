@@ -11,7 +11,7 @@ import { storeFile, delBlob, discardFiles, fmtSize, isPdf, isImage, getBlob } fr
 import { readMaintDoc } from './docread.js';
 import { helpHtml } from './help.js';
 import { dateInput } from './datepick.js';
-import { modelFor, showModel, hideModel, VIEWS } from './viewer3d.js';
+import { modelFor, showModel, hideModel, partsOfTitle, VIEWS } from './viewer3d.js';
 import { loanSchedule, loanStatus, manYen } from './loan.js';
 import { syncLink, parseSyncLink, qrSvg, readQrFromFile, scanWithCamera, cameraAvailable } from './syncqr.js';
 import { parseWorkbook, applyImport, exportWorkbook, exportJSON, importJSON, jsonAddInfo } from './excel.js';
@@ -521,12 +521,29 @@ function renderHome() {
 }
 
 // ---------- 3Dモデル（金額の下）。型式に合うモデルがある乗り物だけ ----------
+// 社外パーツは、カスタムの記録の商品名から自動で選ぶ。手で変えたものは乗り物の設定 parts3d（{部品: true/false}。同期される）が優先
+const look3d = {};   // 乗り物ごとの表示（'std' ノーマル / 'now' いま）。画面を閉じるまで覚える
+function parts3d(v) {
+  const m = modelFor(v.modelCode); if (!m?.parts) return [];
+  const found = new Set(active('custom', v.id).flatMap(r => partsOfTitle(r.title)));
+  return m.parts.list.map(p => ({ ...p, on: v.parts3d?.[p.key] ?? found.has(p.key) }));
+}
+const lookOf = (v, ps) => look3d[v.id] ?? (ps.some(p => p.on) ? 'now' : 'std');
+const dressed = (v, ps = parts3d(v)) => lookOf(v, ps) === 'now' ? ps.filter(p => p.on).map(p => p.key) : [];
+function look3dHtml(v, ps = parts3d(v)) {
+  if (!ps.length) return '';
+  const now = lookOf(v, ps) === 'now', any = ps.some(p => p.on);
+  return `<div class="v3-look" role="group" aria-label="3Dモデルの姿">${[['std', 'ノーマル', !now], ['now', 'いま（カスタム）', now]].map(([k, t, on]) => `<button data-act="v3-look" data-look="${k}" aria-pressed="${on}">${t}</button>`).join('')}</div>${now ? `
+    <div class="v3-parts" role="group" aria-label="付ける部品">${ps.map(p => `<button data-act="v3-part" data-part="${p.key}" aria-pressed="${p.on}">${icon(p.on ? 'ti-check' : 'ti-plus')}${p.name}</button>`).join('')}</div>
+    <div class="tiny v3-hint">${any ? '押すと部品ごとに付け外しできます。最初はカスタムの記録の商品名から選んでいます' : 'カスタムの記録から部品を見つけられませんでした。付けている部品を押してください'}</div>` : ''}`;
+}
 function model3dHtml(v) {
   const m = modelFor(v.modelCode);
   if (!m) return '';
   return `<section class="hm-3d"><div class="v3-head"><h2>3Dモデル</h2><div class="v3-views">${Object.entries(VIEWS).map(([k, x]) => `<button data-act="v3-view" data-view3="${k}">${x[0]}</button>`).join('')}</div></div>
     <div class="v3" data-v3="${m.file}"><div class="v3-msg">3Dモデルを読み込んでいます…</div></div>
-    <div class="tiny v3-note">${icon('ti-hand-move')}横になぞると回り、2本指で拡大できます。今は標準の姿で、カスタムはまだ反映していません</div>${m.credit ? `
+    <div data-v3look>${look3dHtml(v)}</div>
+    <div class="tiny v3-note">${icon('ti-hand-move')}横になぞると回り、2本指で拡大できます${m.parts ? '' : '。今は標準の姿で、カスタムはまだ反映していません'}</div>${m.credit ? `
     <div class="tiny v3-credit">3Dデータ: <a href="${m.credit.url}" target="_blank" rel="noopener">${m.credit.title}</a>（作者 <a href="${m.credit.byUrl}" target="_blank" rel="noopener">${m.credit.by}</a>、<a href="${m.credit.licenseUrl}" target="_blank" rel="noopener">${m.credit.license}</a>）を${m.credit.how || '軽量化・色分け'}して使用</div>` : ''}</section>`;
 }
 let v3 = null, v3io = null;
@@ -542,8 +559,16 @@ function mount3d() {
 }
 async function load3d(el) {
   const msg = el.querySelector('.v3-msg'); msg.hidden = false; msg.textContent = '3Dモデルを読み込んでいます…';
-  try { const c = await showModel(el, el.dataset.v3); if (c) { v3 = c; msg.hidden = true; } }
+  const v = vehicles().find(x => x.id === state.vid);
+  try { const c = await showModel(el, el.dataset.v3, modelFor(v.modelCode)?.parts, dressed(v)); if (c) { v3 = c; msg.hidden = true; if (c.partsError) partsFailed(v, c.partsError); } }
   catch (err) { console.error(err); msg.innerHTML = '3Dモデルを読み込めませんでした。通信できる所でもう一度お試しください<br><button class="btn sm" data-act="v3-retry">もう一度</button>'; }
+}
+
+const partsFailed = (v, err) => { console.error(err); look3d[v.id] = 'std'; redrawLook(v); toast('カスタムの部品を読み込めませんでした。通信できる所でもう一度お試しください'); };
+function redrawLook(v) { const el = $main.querySelector('[data-v3look]'); if (el) el.innerHTML = look3dHtml(v); }
+async function setLook(change) {
+  change(); const v = vehicles().find(x => x.id === state.vid); redrawLook(v);
+  try { await v3?.dress(dressed(v)); } catch (err) { partsFailed(v, err); }
 }
 
 // ---------- 長押しプレビュー ----------
@@ -1259,6 +1284,11 @@ $main.addEventListener('click', async e => {
       render(); return;
     }
     if (a === 'v3-view') return v3?.view(act.dataset.view3);
+    if (a === 'v3-look') return setLook(() => { look3d[state.vid] = act.dataset.look; });
+    if (a === 'v3-part') return setLook(() => {
+      const v = vehicles().find(x => x.id === state.vid), k = act.dataset.part, on = !parts3d(v).find(p => p.key === k).on;
+      look3d[state.vid] = 'now'; updateSettings({ parts3d: { ...v.parts3d, [k]: on } }); scheduleSync();
+    });
     if (a === 'v3-retry') return load3d($main.querySelector('[data-v3]'));
     if (a === 'rem-record') return openForm('maint', null, { prefill: { title: act.dataset.name } });
     if (a === 'help-to') { const el = $main.querySelector('#' + act.dataset.to); if (el) el.scrollIntoView({ behavior: 'smooth' }); return; }

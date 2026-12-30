@@ -36,6 +36,12 @@ if not os.path.exists(f):
 z = np.load(f); see, side = z['b'], z['s']; k = see >= 1; T, M, side = T[k], M[k], side[k]
 T[side < 0] = T[side < 0][:, ::-1]   # 元データは左右の片方などで表裏が逆の面があるので、見える側を表にする
 m = Model(fine=False); tot = 0; FN = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); print('裏返した面', (side < 0).sum(), '/', len(T))
+def wing(v, t):
+    """つながった部品のうち、リアスポイラーの板（脚は含まない）の面。社外品と付け替えられるように別の部品 wing にする"""
+    from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+    i = np.unique(np.round(v / 3e-4).astype('i8'), axis=0, return_inverse=True)[1].reshape(-1)[t]; n = i.max() + 1; l = connected_components(coo_matrix((np.ones(2 * len(i)), (np.r_[i[:, 0], i[:, 1]], np.r_[i[:, 1], i[:, 2]])), (n, n)), directed=False)[1][i[:, 0]]; k = np.zeros(len(t), bool)
+    for c in np.unique(l[(v[t[:, 0]] @ [0, 1, 0]) > 1.1]): q = v[t[l == c]].reshape(-1, 3); k[l == c] = q[:, 0].max() < -1.7 and q[:, 1].min() > 1.1 and q[:, 2].max() > .6 and q[:, 2].min() < -.6
+    return k
 PART = {'Rims': 'wheel', 'Tires': 'wheel', 'RedSeats': 'cabin', 'Interior': 'cabin', 'RedCarpet': 'cabin', 'BlackTrims': 'cabin'}
 for i, n in enumerate(names):
     q = np.flatnonzero(M == i)
@@ -50,7 +56,10 @@ for i, n in enumerate(names):
             for e in range(3): o = np.array(by[wl[a, e]]); o = o[u[o] @ u[a] > .8]; g = f[o].sum(0); CN[a, e] = g / np.linalg.norm(g)
         print('柱', len(idx), end=' ')
     # 窓ごしにしか見えない車内は、ずれを大きめに許して軽くする
-    V, cn, t2, _ = reduce(P, CN.reshape(-1, 3), t, np.zeros(len(t)), keep, {'BlackTrims': 3e-6}.get(n, 1e-5 if PART.get(n) == 'cabin' else 4e-7), own=True); v, nn, tt = corners(cn, t2, V); m.raw(PART.get(n, 'body'), mat, v, nn, tt); tot += len(tt); print(n, len(t), '→', len(tt), end=' / ')
+    V, cn, t2, _ = reduce(P, CN.reshape(-1, 3), t, np.zeros(len(t)), keep, {'BlackTrims': 3e-6}.get(n, 1e-5 if PART.get(n) == 'cabin' else 4e-7), own=True); v, nn, tt = corners(cn, t2, V); k = wing(v, tt) if mat == 'black' else np.zeros(len(tt), bool)
+    for part, g in ((PART.get(n, 'body'), tt[~k]), ('wing', tt[k])):
+        if len(g): u, i = np.unique(g, return_inverse=True); m.raw(part, mat, v[u], nn[u], i.reshape(-1, 3))
+    tot += len(tt); print(n, len(t), '→', len(tt), end=' / ')
 m.add('cabin', 'dark', box((1.16, .52, 0), (.01, .56, 1.36)))   # 車内との仕切り（無いと、ボンネットのすき間から車内が見える）
 # ナンバーは白い無地の板（日本の大きさ 330×165mm）
 for x, y, a in ((2.300, .425, 0), (-2.166, .700, -6)): g = box((x, y, 0), (.008, .165, .330)); m.add('plate', 'plate', (rot(g[0], a, 'z', (x, y, 0)), g[1]))

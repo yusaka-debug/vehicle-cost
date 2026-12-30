@@ -5,6 +5,10 @@ fl5.glb
   Changes: hidden faces removed, mesh simplified, materials replaced, license plate replaced with a blank plate, ambient occlusion baked (tools/models/fl5_import.py).
   変更点: 見えない面の削除、面の削減、材質の置き換え、ナンバーを無地の板に交換、陰の計算。
 
+fl5_custom.glb
+  Aftermarket parts for fl5.glb, modeled by hand for this app (tools/models/fl5_parts.py). Contains no data from the works listed here.
+  fl5.glb に付ける社外パーツ。このアプリのために手作りしたもので、配布データの形は含まない。
+
 mc51.glb
   This work is based on "CBR 250 RR" (https://sketchfab.com/3d-models/cbr-250-rr-4a5fa19523804940a8bbf4f2c19a4d3e)
   by adi.ideku (https://sketchfab.com/adi.ideku)
