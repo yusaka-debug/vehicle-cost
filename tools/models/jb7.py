@@ -70,7 +70,7 @@ s.line(PS(poly([(-.195, 1.08), (-.19, .32), (-.14, .265), (-.76, .265), (-.835, 
 # 後ろまわり: 縦長の灯火、広い窓
 rw = lambda x, y, z, nx, ny, nz: (nx < -.4) & (x < -1.2)
 glass = poly([(-.7, .955), (.50, .955), (.525, 1.00), (.50, 1.36), (.46, 1.455), (.36, 1.480), (-.7, 1.495)], .006)
-def tl(x, y, z): return np.maximum(np.maximum(.555 - .055 * step(y, 1.0, 1.45) - z, np.maximum(.585 - y, y - 1.455)), -1.44 + .10 * step(y, .8, 1.4) - (-x) * -1 if False else (x + 1.505 - .10 * step(y, .9, 1.45)))
+def tl(x, y, z): return smax(smax(.552 - .050 * step(y, 1.0, 1.45) - z, x + 1.452 - .052 * step(y, .85, 1.45) + .06 * step(-y, -.68, -.585), .012), np.maximum(.590 - y, y - 1.462), .025)
 s.paint(tl, 'tail', back); 
 s.paint(lambda x, y, z: glass(z, y), 'black', rw, ('paint',)); s.paint(lambda x, y, z: glass(z, y) + .014, 'glass', rw, ('black',))
 s.line(lambda x, y, z: np.maximum(z - (.548 - .055 * step(y, 1.0, 1.45)), .560 - y), .003, 'gap', lambda x, y, z, nx, ny, nz: (x < -1.35) & (y < 1.5) & (nx < -.2))
@@ -95,7 +95,7 @@ def side_uv(x, y, z): return ur(x, z), y
 Tl = Lamp(s, 'tail', side_uv, levels=1, base='redin'); Tg = lambda x, y, z: tl(x, y, z)
 Tl.paint(lambda x, y, z: np.maximum(tl(x, y, z) + .014, np.maximum(y - .850, .640 - y)), 'smokein')
 dd = Tl.v.copy(); q = -tl(*dd.T); w2 = -np.maximum(tl(*dd.T) + .014, np.maximum(dd[:, 1] - .850, .640 - dd[:, 1]))
-Tl.v = dd - Tl.normals() * (.016 * step(q, 0, .012) + .022 * step(w2, 0, .010) + .0022 * np.sin(dd[:, 1] * 2 * np.pi / .012) * step(q, .010, .016) * (w2 < 0))[:, None]
+Tl.v = dd - Tl.normals() * (.010 * step(q, 0, .010) + .026 * step(w2, 0, .010) + .0005 * np.sin(dd[:, 1] * 2 * np.pi / .016) * step(q, .010, .016))[:, None]
 Tl.save(m, 'taillight', cover='redlens')
 for yy, bl in ((.795, 'bulb'), (.700, 'bulb')):
     zz = .600; xx = s.hit('x', zz, yy, -1); v, t = reflector(.036, .024); v2 = rot(v * [-1, 1, 1], 18, 'y') + [xx + .012, yy, zz]; m.raw('taillight', 'mirrorc', *finish(v2, t[:, ::-1], sharp=80), True)
@@ -110,10 +110,12 @@ ys = lambda x, z=0: s.hit('y', x, z)
 m.add('scoop', 'paint', loft([scoop(1.255, .150, ys(1.255), .034), scoop(1.20, .162, ys(1.20), .036), scoop(1.10, .168, ys(1.10), .022), scoop(1.00, .160, ys(1.0), .002)]), sharp=40)
 m.add('scoop', 'dark', (np.array([(1.2565, ys(1.255) + .004, -.128), (1.2565, ys(1.255) + .004, .128), (1.2565, ys(1.255) + .026, .116), (1.2565, ys(1.255) + .026, -.116)]), np.array([[0, 1, 2], [0, 2, 3]])))
 for z in (-.06, 0, .06): m.add('scoop', 'paint', box((1.257, ys(1.255) + .014, z), (.006, .026, .008)))
-# ルーフ後端のスポイラー
-def sp(z, dx): return [(-1.36, ys(-1.36, min(z, .44)) - .006, z), (-1.40, ys(-1.40, min(z, .44)) + .020, z), (-1.52 + dx, 1.565 - .04 * (z / .5) ** 2, z), (-1.665 + dx, 1.560 - .05 * (z / .5) ** 2, z), (-1.67 + dx, 1.538 - .05 * (z / .5) ** 2, z), (-1.50 + dx, 1.505 - .04 * (z / .5) ** 2, z)]
-m.add('spoiler', 'paint', loft([sp(0, 0), sp(.2, .004), sp(.36, .015), sp(.45, .045), sp(.485, .10)]), True, sharp=40)
-m.add('spoiler', 'tail', box((-1.668, 1.549, 0), (.006, .014, .22)))
+# ルーフ後端の大きな羽根（屋根からなめらかに続き、後ろと左右の端は丸く落ちる）
+def spf(x, y, z):
+    z = np.abs(z); q = np.clip((-x - 1.30) / .44, 0, 1.2); dr = .052 * (z / .55) ** 3.2
+    return smax(smax(smax(y - (1.572 + .026 * q - .012 * q * q - dr), (1.500 + .040 * step(q, .25, .85) - dr * .9) - y, .022), z - (.556 - .035 * q), .040), smax((-1.705 + .11 * (z / .55) ** 4) - x, x + 1.31, .02), .030)
+m.skin('spoiler', Skin(spf, (-1.78, 1.40, -.02), (-1.28, 1.64, .60), .010))
+b_ = spf; m.add('spoiler', 'redin', tube([(-1.701, 1.568, -.115), (-1.7035, 1.5685, 0), (-1.701, 1.568, .115)], .0065, 10), sharp=60)
 # 足まわりの箱・下まわり
 m.add('underbody', 'dark', box((0, .21, 0), (3.0, .10, 1.0)))
 for ax in (FA, RA):
@@ -126,10 +128,10 @@ m.add('mirror', 'paint', tube([(.72, .985, .690), (.715, .99, .760), (.705, 1.03
 m.add('mirror', 'chrome', (np.array([[.643, 1.03, .755], [.643, 1.03, .915], [.643, 1.14, .915], [.643, 1.14, .755]]), np.array([[0, 1, 2], [0, 2, 3]])), True)
 for hx, hy in ((-.06, .865), (-1.04, .885)):
     z = s.hit('z', hx, hy); m.add('handle', 'gap', ball((hx, hy, z - .004), (.055, .046, .008), 24), True, sharp=80); m.add('handle', 'paint', ball((hx, hy + .004, z + .006), (.058, .022, .012), 24), True, sharp=80)
-vis = [(.60, 1.235), (.44, 1.352), (.28, 1.430), (.10, 1.476), (-.15, 1.490)]; vis2 = [(-.25, 1.492), (-.6, 1.494), (-.85, 1.490)]
-for q in (vis, vis2):
-    top_ = [(x, y + .012, s.hit('z', x, y + .012) + .004) for x, y in q]; bot = [(x - .015, y - .055, s.hit('z', x, y - .04) + .026) for x, y in q]
-    m.add('visor', 'smoke', (np.array(top_ + bot), grid_faces(2, len(q))), True, sharp=80)
+def visor(q):   # 窓の上の縁に沿う雨よけ。前後の端は細く絞り、窓の面から離れない
+    q = np.array(q); w = .046 * np.sqrt(np.sin(np.pi * np.clip(np.linspace(.04, .97, len(q)), 0, 1))); z = np.array([s.hit('z', x, y - .035) for x, y in q])
+    return np.concatenate([np.c_[q[:, 0], q[:, 1] - .004, z - .002], np.c_[q[:, 0] - .008, q[:, 1] - .004 - w * .5, z + .010], np.c_[q[:, 0] - .012, q[:, 1] - .004 - w, z + .013]]), grid_faces(3, len(q))
+for q in ([(.52, 1.292), (.44, 1.345), (.36, 1.387), (.28, 1.422), (.19, 1.448), (.10, 1.468), (-.02, 1.476), (-.13, 1.480)], [(-.24, 1.482), (-.40, 1.482), (-.55, 1.482), (-.70, 1.482), (-.83, 1.477)]): m.add('visor', 'smoke', visor(q), True, sharp=80)
 # エンブレム・ワイパー・アンテナ・マフラー
 def badge(w, h, f):
     """銀の H（外枠つき）。f(板の点 (奥行き, 上下, 左右)) → 空間"""
@@ -153,7 +155,7 @@ m.add('cabin', 'trim', box((.70, .885, 0), (.44, .17, 1.12), .82)); m.add('cabin
 v, t = lathe([(.170 + .013 * np.cos(a), .013 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 9)[:-1]], 32, 'x', True); m.add('cabin', 'trim', (rot(v, 32, 'z') + [.50, .985, .33], t), sharp=60)
 # 車輪（5本スポーク）
 rr, w = .1778, .165
-items = [('tire', tire(TR, w, rr)), ('alloy', rim_barrel(rr, w)), ('alloy', lathe([(1e-4, .066), (.026, .066), (.034, .060), (.048, .056), (.056, .030), (1e-4, .03)], 32)), ('chrome', lathe([(1e-4, .070), (.018, .069), (.022, .064)], 20))]
+items = [('alloy', rim_barrel(rr, w)), ('alloy', lathe([(1e-4, .066), (.026, .066), (.034, .060), (.048, .056), (.056, .030), (1e-4, .03)], 32)), ('chrome', lathe([(1e-4, .070), (.018, .069), (.022, .064)], 20))]
 for k in range(5):
     a = k * 72 + 90
     for q in (-1, 1): items.append(('alloy', spoke(.036, rr - .009, .030, .026, .060, .070, .028, .022, a + q * 11, a + q * 10)))
@@ -161,4 +163,5 @@ for k in range(5):
 items += [('disc', lathe([(.05, .010), (.115, .010), (.115, -.008), (.05, -.008)], 40)), ('dark', lathe([(1e-4, -.02), (rr - .025, -.02)], 32)), ('trim', lathe([(1e-4, .02), (.055, .02), (.055, -.01)], 24))]
 q = np.radians(np.linspace(150, 210, 7)); items.append(('trim', loft([[(r * np.cos(t), r * np.sin(t), z) for r, z in ((.08, -.01), (.08, .03), (.125, .03), (.13, -.01))] for t in q])))
 place(m, 'wheel_front', items, FA, TR, .722 - w / 2 - .006); place(m, 'wheel_rear', items, RA, TR, .722 - w / 2 - .008)
+for q, ax, dz in (('wheel_front', FA, .006), ('wheel_rear', RA, .008)): tread(m, q, ax, TR, w, rr, 224, 28, 1.0, False, .722 - w / 2 - dz, True, (0, .45))
 m.save('../../models/jb7.glb', {'name': 'ライフ', 'code': 'JB7'})

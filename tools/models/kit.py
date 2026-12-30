@@ -1,7 +1,7 @@
 """3Dモデルを作る道具。車体は「側面・上面・前面・背面の曲面をなめらかに合わせた立体」を式で書き、
 等値面を取り出してから、窓・灯火・隙間などの境目でポリゴンを切り分ける。書き出しは glTF (.glb)。
 座標: x=前が＋、y=上、z=右が＋（m）。原点は前後の車軸の中間・地面。"""
-import json, struct
+import json, struct, os
 import numpy as np
 from scipy.interpolate import PchipInterpolator
 from skimage.measure import marching_cubes
@@ -41,6 +41,25 @@ def smooth(pts, n=6):
         for t in np.arange(n) / n:
             out.append(.5 * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (3 * p1 - p0 - 3 * p2 + p3) * t ** 3))
     return out
+
+def facets(planes, k=.010):
+    """面（通る点, 向き, ふくらみ）を何枚も合わせた、折れ目のくっきりした立体。左右対称"""
+    L = [(np.array(p, float), np.array(n, float) / np.linalg.norm(n), c) for p, n, c in ((*q, 0) if len(q) == 2 else q for q in planes)]
+    def f(x, y, z):
+        z = np.sqrt(z * z + 1e-5); out = None
+        for p, n, c in L:
+            a, b, d = x - p[0], y - p[1], z - p[2]; s = a * n[0] + b * n[1] + d * n[2]
+            if c: s = s + c * (a * a + b * b + d * d - s * s)
+            out = s if out is None else smax(out, s, k)
+        return out
+    return f
+def both(k, *fs):
+    """重なる所だけ残す"""
+    def f(x, y, z):
+        o = fs[0](x, y, z)
+        for g in fs[1:]: o = smax(o, g(x, y, z), k)
+        return o
+    return f
 
 # ---------- 立体の表面 ----------
 class Skin:
@@ -139,8 +158,9 @@ class Lamp(Skin):
         skin.t, skin.m = skin.t[~k], skin.m[~k]
         u, inv = np.unique(t, return_inverse=True)
         s.f, s.uv = skin.f, uv; s.v, s.t = skin.v[u], inv.reshape(-1, 3); s.names = [base]
+        s.cover = (s.v.copy(), s.t.copy(), s.normals())   # カバーは車体と同じ粗さで足りる
         for _ in range(levels): s._halve()
-        s.m = np.zeros(len(s.t), int); s.cover = (s.v.copy(), s.t.copy()); s.N = s.normals(); s._fit()
+        s.m = np.zeros(len(s.t), int); s.N = s.normals(); s._fit()
     def _halve(s):
         e = np.vstack([s.t[:, [0, 1]], s.t[:, [1, 2]], s.t[:, [2, 0]]]); e.sort(1)
         ue, inv = np.unique(e, axis=0, return_inverse=True); inv = inv.reshape(-1); n, k = len(s.v), len(s.t)
@@ -178,7 +198,7 @@ class Lamp(Skin):
         for i, n in enumerate(s.names):
             t = s.t[s.m == i]
             if len(t): u, inv = np.unique(t, return_inverse=True); m.raw(part, n, s.v[u], N[u], inv.reshape(-1, 3), mirror)
-        if cover: m.raw(part + '_cover', cover, s.cover[0], s.N, s.cover[1], mirror)
+        if cover: m.raw(part + '_cover', cover, s.cover[0], s.cover[2], s.cover[1], mirror)
 def arc(a, b, h, n=8):
     """展開図の a→b を、上へ h だけふくらませた線"""
     t = np.linspace(0, 1, n); return [(a[0] + (b[0] - a[0]) * q, a[1] + (b[1] - a[1]) * q + h * np.sin(np.pi * q)) for q in t]
@@ -311,34 +331,92 @@ def ball(c, s, seg=20):
 COL = {  # 色, 金属感, 粗さ（アプリ側 js/viewer3d.js でも同じ名前の材質に置き換える）
     'paint': ('#f2f2ee', 0, .35), 'glass': ('#0c1012', 0, .05), 'black': ('#0b0c0d', 0, .25), 'trim': ('#17191a', 0, .7), 'gap': ('#26292b', 0, .9), 'mesh': ('#101213', .2, .6),
     'chrome': ('#d9dcde', 1, .15), 'silver': ('#a9adb0', .9, .35), 'red': ('#c8102e', 0, .4), 'lamp': ('#dfe6ea', .3, .1), 'led': ('#ffffff', 0, .3), 'tail': ('#b00012', 0, .15), 'tire': ('#141414', 0, .9),
-    'rim': ('#1a1b1d', .6, .4), 'disc': ('#8f9396', .9, .4), 'seat': ('#a5121f', 0, .85), 'gold': ('#c79a3a', .9, .3), 'amber': ('#e07a10', 0, .3), 'matte': ('#202326', .1, .55), 'alloy': ('#7d8184', .8, .45), 'clear': ('#8b979e', 0, .05), 'plate': ('#f4f4f0', 0, .6), 'dark': ('#050606', 0, 1), 'yplate': ('#f2b807', 0, .6), 'smoke': ('#15181a', 0, .1), 'seatb': ('#101112', 0, .85), 'lens': ('#ffffff', 0, .03), 'badge': ('#d4d8db', .3, .3), 'drl': ('#ffffff', 0, .3), 'foglamp': ('#ffffff', 0, .3), 'redlens': ('#a00010', 0, .03), 'tailled': ('#ff2030', 0, .3), 'mirrorc': ('#e4e8ea', 1, .1), 'bulb': ('#dfe8f0', .2, .05), 'house': ('#0a0b0c', 0, .35), 'ledoff': ('#cfd6da', 0, .3), 'redin': ('#c00014', 0, .3), 'smokein': ('#5a5f63', .5, .3)}
+    'rim': ('#1a1b1d', .6, .4), 'disc': ('#8f9396', .9, .4), 'seat': ('#a5121f', 0, .85), 'gold': ('#c79a3a', .9, .3), 'amber': ('#e07a10', 0, .3), 'matte': ('#202326', .1, .55), 'alloy': ('#7d8184', .8, .45), 'clear': ('#8b979e', 0, .05), 'plate': ('#f4f4f0', 0, .6), 'dark': ('#050606', 0, 1), 'yplate': ('#f2b807', 0, .6), 'smoke': ('#15181a', 0, .1), 'seatb': ('#101112', 0, .85), 'lens': ('#ffffff', 0, .03), 'taildark': ('#2a0508', 0, .2), 'shadow': ('#000000', 0, 1), 'plastic': ('#1b1d1f', 0, .6), 'cast': ('#5a5e61', .6, .5), 'badge': ('#d4d8db', .3, .3), 'drl': ('#ffffff', 0, .3), 'foglamp': ('#ffffff', 0, .3), 'redlens': ('#a00010', 0, .03), 'tailled': ('#ff2030', 0, .3), 'mirrorc': ('#e4e8ea', 1, .1), 'bulb': ('#dfe8f0', .2, .05), 'house': ('#0a0b0c', 0, .35), 'ledoff': ('#cfd6da', 0, .3), 'redin': ('#c00014', 0, .3), 'smokein': ('#5a5f63', .5, .3)}
+CLEAR = {'glass', 'clear', 'lens', 'redlens', 'smoke', 'shadow'}
+def dice(v, n, t, L=.05):
+    """長い辺を分けて細かくする（陰を細かく持たせるため）"""
+    for _ in range(6):
+        e = np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); e.sort(1); ue, inv = np.unique(e, axis=0, return_inverse=True); inv = inv.reshape(-1)
+        big = np.linalg.norm(v[ue[:, 0]] - v[ue[:, 1]], axis=1) > L
+        if not big.any(): break
+        idx = np.full(len(ue), -1); idx[big] = len(v) + np.arange(big.sum()); w = ue[big]
+        v = np.vstack([v, v[w].mean(1)]); nn = n[w].sum(1); n = np.vstack([n, nn / np.maximum(np.linalg.norm(nn, axis=1), 1e-9)[:, None]])
+        M = idx[inv].reshape(3, -1).T; k = (M >= 0).sum(1); out = [t[k == 0]]
+        T, m = t[k == 3], M[k == 3]
+        if len(T): out += [np.stack(q, 1) for q in ((T[:, 0], m[:, 0], m[:, 2]), (m[:, 0], T[:, 1], m[:, 1]), (m[:, 2], m[:, 1], T[:, 2]), (m[:, 0], m[:, 1], m[:, 2]))]
+        for r in range(3):
+            q = (k == 1) & (M[:, r] >= 0); T, m = np.roll(t[q], -r, 1), M[q][:, r]
+            if len(T): out += [np.stack([T[:, 0], m, T[:, 2]], 1), np.stack([m, T[:, 1], T[:, 2]], 1)]
+            q = (k == 2) & (M[:, r] < 0); T, m = np.roll(t[q], -r, 1), np.roll(M[q], -r, 1)   # 0-1 の辺だけ短い
+            if len(T): out += [np.stack([T[:, 0], T[:, 1], m[:, 1]], 1), np.stack([T[:, 0], m[:, 1], m[:, 2]], 1), np.stack([m[:, 2], m[:, 1], T[:, 2]], 1)]
+        t = np.vstack(out)
+    return v, n, t
+def occlusion(P, N, S, dirs=int(os.environ.get('AO', 160)), cell=.007, bias=.012, down=.55):
+    """点 P（向き N）に届く光の割合。S はまわりの形の点。いろいろな向きから見た奥行きの地図で、隠れているかを調べる"""
+    i = np.arange(dirs) + .5; y = 1 - 2 * i / dirs; a = np.pi * (1 + 5 ** .5) * i; D = np.stack([np.sqrt(1 - y * y) * np.cos(a), y, np.sqrt(1 - y * y) * np.sin(a)], 1)
+    got, tot = np.zeros(len(P)), np.zeros(len(P)); P = P + N * .004
+    for d in D:
+        c = N @ d; k = c > .02
+        if not k.any(): continue
+        u = np.cross(d, [0, 0, 1.0] if abs(d[2]) < .9 else [1.0, 0, 0]); u /= np.linalg.norm(u); w = np.cross(d, u)
+        su, sw, sd = S @ u, S @ w, S @ d; u0, w0 = su.min(), sw.min(); nu = int((su.max() - u0) / cell) + 3; nw = int((sw.max() - w0) / cell) + 3
+        m = np.full(nu * nw, -1e9, 'f4'); np.maximum.at(m, ((su - u0) / cell + 1).astype(int) * nw + ((sw - w0) / cell + 1).astype(int), sd.astype('f4'))
+        q = P[k]; a_, b_ = ((q @ u - u0) / cell + 1).astype(int), ((q @ w - w0) / cell + 1).astype(int); ok = (a_ >= 0) & (a_ < nu) & (b_ >= 0) & (b_ < nw)
+        vis = np.ones(len(q)); vis[ok] = m[a_[ok] * nw + b_[ok]] < q[ok] @ d + bias; g = 1.0 if d[1] > 0 else down
+        got[k] += c[k] * vis * g; tot[k] += c[k]
+    return np.clip(got / np.maximum(tot, 1e-6) / ((1 + down) / 2 + .02), 0, 1)
 class Model:
-    def __init__(s): s.nodes = {}
-    def add(s, part, mat, geo, mirror=False, flat=False, sharp=35):
-        v, t = geo; s.raw(part, mat, *finish(v, outward(v, t) if len(t) else t, flat, sharp), mirror)
-    def raw(s, part, mat, v, n, t, mirror=False):
-        s.nodes.setdefault((part, mirror), {}).setdefault(mat, []).append((v, n, t))
+    def __init__(s, bike=False): s.nodes = {}; s.sh = []; s.bike = bike
+    def shade(s):
+        """陰を計算して頂点に持たせ、床の影も作る"""
+        S = []; rng = np.random.default_rng(1)
+        for (part, mirror), ms in s.nodes.items():
+            for mat, g in ms.items():
+                if mat not in CLEAR and mat not in ('dark',): g[:] = [(*dice(np.asarray(v, float), np.asarray(n, float), np.asarray(t), .16 if part in ('seat', 'cabin', 'underbody') and not s.bike else .03 if part == 'swingarm' else .05), h) for v, n, t, h in g]
+                if mat in CLEAR: continue
+                for v, n, t, h in g:
+                    a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; k = np.ceil(ar / (.005 ** 2)).astype(int).clip(1, 400); i = np.repeat(np.arange(len(t)), k); r = rng.random((len(i), 2)); r = np.where(r.sum(1, keepdims=True) > 1, 1 - r, r)
+                    p = a[i] + (b - a)[i] * r[:, :1] + (c - a)[i] * r[:, 1:]; S.append(p.astype('f4'))
+                    if mirror: S.append((p * [1, 1, -1]).astype('f4'))
+        S = np.vstack(S); lo, hi = S.min(0), S.max(0); jobs = [(g, i) for ms in s.nodes.values() for g in ms.values() for i in range(len(g))]
+        P, N = np.vstack([g[i][0] for g, i in jobs]), np.vstack([g[i][1] for g, i in jobs])
+        X, Z = np.meshgrid(np.linspace(lo[0] - .5, hi[0] + .5, 90), np.linspace(-hi[2] - .5, hi[2] + .5, 56), indexing='ij'); F = np.c_[X.ravel(), np.zeros(X.size), Z.ravel()]
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(6) as ex:
+            parts = np.array_split(np.arange(len(P) + len(F)), 6); A, B = np.vstack([P, F]), np.vstack([N, np.tile([0, 1.0, 0], (len(F), 1))])
+            o = np.concatenate(list(ex.map(lambda i: occlusion(A[i], B[i], S), parts)))
+        ao, fl = o[:len(P)], o[len(P):]; p = 0
+        for g, i in jobs: v, n, t, h = g[i]; q = ao[p:p + len(v)]; p += len(v); g[i] = (v, n, t, q if h is None else q * h(v))
+        fl = np.clip(fl.reshape(X.shape) / np.median(fl.reshape(X.shape)[0]), 0, 1); ex_ = np.minimum(np.minimum(X - X.min(), X.max() - X), np.minimum(Z - Z.min(), Z.max() - Z)); from scipy.ndimage import gaussian_filter; fl = 1 - gaussian_filter(1 - fl, 1.3) * step(ex_, 0, .35)
+        t = grid_faces(*X.shape); s.nodes[('shadow', False)] = {'shadow': [(F, np.tile([0, 1.0, 0], (len(F), 1)), t[:, ::-1] if np.cross(F[t[0, 1]] - F[t[0, 0]], F[t[0, 2]] - F[t[0, 0]])[1] < 0 else t, fl.ravel())]}
+    def add(s, part, mat, geo, mirror=False, flat=False, sharp=35, shade=None):
+        v, t = geo; s.raw(part, mat, *finish(v, outward(v, t) if len(t) else t, flat, sharp), mirror, shade)
+    def raw(s, part, mat, v, n, t, mirror=False, shade=None):
+        if mirror and s.bike and part in ('swingarm', 'side_cover', 'frame'):   # 左右で隣の部品（マフラー・チェーン）が違うので、陰を別々に計算する
+            s.raw(part, mat, v, n, t, False, shade); v, n, t, mirror = np.asarray(v) * [1, 1, -1], np.asarray(n) * [1, 1, -1], np.asarray(t)[:, ::-1], False
+        s.nodes.setdefault((part, mirror), {}).setdefault(mat, []).append((v, n, t, shade))
     def skin(s, part, skin, push={}, mirror=True):
         for mat, v, n, t in skin.parts(push): s.raw(part, mat, v, n, t, mirror)
     def save(s, path, info):
-        buf = bytearray(); views, accs, meshes, nodes, mats = [], [], [], [], []
+        s.shade(); buf = bytearray(); views, accs, meshes, nodes, mats = [], [], [], [], []
         def view(b, target, stride=None):
             while len(buf) % 4: buf.append(0)
             views.append({'buffer': 0, 'byteOffset': len(buf), 'byteLength': len(b), 'target': target, **({'byteStride': stride} if stride else {})}); buf.extend(b); return len(views) - 1
         ntri = 0
         for (part, mirror), ms in s.nodes.items():
-            allv = np.vstack([v for g in ms.values() for v, _, _ in g]); sc = float(np.abs(allv).max()); prims = []
+            allv = np.vstack([q[0] for g in ms.values() for q in g]); sc = float(np.abs(allv).max()); prims = []
             for mat, g in ms.items():
-                v = np.vstack([a for a, _, _ in g]); n = np.vstack([b for _, b, _ in g]); off = np.cumsum([0] + [len(a) for a, _, _ in g])[:-1]
-                t = np.vstack([c + o for (_, _, c), o in zip(g, off)]); ntri += len(t) * (2 if mirror else 1)
+                v = np.vstack([q[0] for q in g]); n = np.vstack([q[1] for q in g]); ao = np.concatenate([q[3] for q in g]); off = np.cumsum([0] + [len(q[0]) for q in g])[:-1]
+                t = np.vstack([c + o for (_, _, c, _), o in zip(g, off)]); ntri += len(t) * (2 if mirror else 1)
                 q = np.zeros((len(v), 4), '<i2'); q[:, :3] = np.round(v / sc * 32767)
-                m = np.zeros((len(v), 4), 'i1'); m[:, :3] = np.round(np.clip(n, -1, 1) * 127)
+                m = np.zeros((len(v), 4), 'i1'); m[:, :3] = np.round(np.clip(n, -1, 1) * 127); m[:, 3] = np.round(np.clip(ao, 0, 1) * 255).astype('u1').view('i1')   # 4つ目の空きに陰を入れる
                 accs.append({'bufferView': view(q.tobytes(), 34962, 8), 'componentType': 5122, 'normalized': True, 'count': len(v), 'type': 'VEC3', 'min': q[:, :3].min(0).tolist(), 'max': q[:, :3].max(0).tolist()})
                 accs.append({'bufferView': view(m.tobytes(), 34962, 4), 'componentType': 5120, 'normalized': True, 'count': len(v), 'type': 'VEC3'})
+                accs.append({'bufferView': accs[-1]['bufferView'], 'byteOffset': 3, 'componentType': 5121, 'normalized': True, 'count': len(v), 'type': 'SCALAR'})
                 small = len(v) < 65535
                 accs.append({'bufferView': view(t.astype('<u2' if small else '<u4').tobytes(), 34963), 'componentType': 5123 if small else 5125, 'count': t.size, 'type': 'SCALAR'})
                 if mat not in mats: mats.append(mat)
-                prims.append({'attributes': {'POSITION': len(accs) - 3, 'NORMAL': len(accs) - 2}, 'indices': len(accs) - 1, 'material': mats.index(mat)})
+                prims.append({'attributes': {'POSITION': len(accs) - 4, 'NORMAL': len(accs) - 3, '_AO': len(accs) - 2}, 'indices': len(accs) - 1, 'material': mats.index(mat)})
             meshes.append({'name': part, 'primitives': prims})
             nodes.append({'name': part, 'mesh': len(meshes) - 1, 'scale': [sc] * 3})
             if mirror: nodes.append({'name': part + '_L', 'mesh': len(meshes) - 1, 'scale': [sc, sc, -sc]})
@@ -358,6 +436,23 @@ def tire(R, w, rr):
     """タイヤの輪郭（R=外径の半分, w=幅, rr=リムの半径）"""
     h = w / 2; s = .018
     return lathe([(rr - .004, -h * .82), (rr + .012, -h * .93), ((R + rr) / 2, -h), (R - s, -h * .93), (R - .004, -h * .80), (R, -h * .5), (R + .001, 0), (R, h * .5), (R - .004, h * .80), (R - s, h * .93), ((R + rr) / 2, h), (rr + .012, h * .93), (rr - .004, h * .82)], 64)
+def tread(m, part, x, R, w, rr, seg=300, grooves=17, slant=2.6, round_=True, z=0, mirror=False, lines=()):
+    """溝のあるタイヤ。溝は陰として持たせる。round_=True はバイク用の丸い断面。lines は縦溝の位置（幅に対する割合）"""
+    h = w / 2
+    if round_: a = np.linspace(-1, 1, 25); pr = [(rr - .003, -h * .74), (rr + .010, -h * .86)] + [(R - .062 * abs(q) ** 2.3, q * h) for q in a] + [(rr + .010, h * .86), (rr - .003, h * .74)]
+    else: a = np.linspace(-1, 1, 27); pr = [(rr - .003, -h * .84), (rr + .008, -h * .95), ((R + rr) / 2, -h * 1.0)] + [(R - .020 * abs(q) ** 7, q * h * .955) for q in a] + [((R + rr) / 2, h * 1.0), (rr + .008, h * .95), (rr - .003, h * .84)]
+    v, t = lathe(pr, seg); P = np.array(pr); d = np.gradient(P, axis=0); n2 = np.stack([d[:, 1], -d[:, 0]], 1); n2 /= np.linalg.norm(n2, axis=1)[:, None]; th = np.arange(seg) / seg * 2 * np.pi
+    n = np.stack([n2[:, :1] * np.cos(th), n2[:, :1] * np.sin(th), np.repeat(n2[:, 1:], seg, 1)], -1).reshape(-1, 3)
+    def g(q):
+        k = np.hypot(q[:, 0] - x, q[:, 1] - R); f = (q[:, 2] - z) / h; ph = np.arctan2(q[:, 1] - R, q[:, 0] - x) * grooves / (2 * np.pi) + np.abs(f) * slant * (.35 if round_ else .5) + .5 * (f > 0)
+        on = (1 - step(np.abs(ph % 1 - .5), .035, .105)) * step(np.abs(f), *((.06, .16) if round_ else (.30, .40))) * (1 - step(np.abs(f), .78, .90)) * (k > R - .05)
+        for c in lines: on = np.maximum(on, (1 - step(np.abs(np.abs(f) - c), .02, .06)) * (k > R - .012))
+        side = (k < R - (.045 if round_ else .022)) & (np.abs(((k - rr) * 90) % 1 - .5) < .12); return np.where(side, .72, 1.0) * (1 - .78 * on)
+    v = v + [x, R, z]; a, b, c = v[t[0]]; t = t if np.cross(b - a, c - a) @ n[t[0, 0]] > 0 else t[:, ::-1]; m.raw(part, 'tire', v, n, t, mirror, g)
+def bolts(m, part, pts, r=.005, h=.004, mat='cast', mirror=False, sg=1):
+    """横向きのボルト"""
+    for x, y, z in pts:
+        v, t = lathe([(1e-4, h), (r * .45, h), (r * .5, h * .5), (r * .85, h), (r, h * .7), (r, -.002)], 8); m.add(part, mat, (v * [1, 1, sg] + [x, y, z], t), mirror)
 def rim_barrel(rr, w, lip=.012):
     h = w / 2
     return lathe([(rr, -h * .86), (rr - .012, -h * .84), (rr - .03, -h * .4), (rr - .035, h * .3), (rr - .02, h * .7), (rr - lip, h * .80), (rr - lip + .002, h * .86), (rr + .001, h * .88)], 64)

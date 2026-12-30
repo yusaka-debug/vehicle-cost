@@ -22,8 +22,9 @@ const keep = {};              // モデルごとの向き（画面を描き直�
 
 function studio(T, renderer) {   // 映り込み用の簡単なスタジオ（天井と左右の照明）
   const s = new T.Scene(), add = (c, k, w, h, p, r) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(c).multiplyScalar(k), side: T.DoubleSide })); m.position.set(...p); m.rotation.set(...r); s.add(m); };
-  s.add(new T.Mesh(new T.SphereGeometry(20, 32, 16), new T.MeshBasicMaterial({ color: new T.Color('#34383b'), side: T.BackSide })));
-  add('#0e0f10', 1, 40, 40, [0, -3, 0], [Math.PI / 2, 0, 0]);
+  const sky = new T.SphereGeometry(20, 48, 48), sp = sky.attributes.position, sc = new Float32Array(sp.count * 3);   // 空は上ほど明るく、地平線の下は暗い（車体の面に地平線が映る）
+  for (let i = 0; i < sp.count; i++) { const y = sp.getY(i) / 20, v = y < -.02 ? .035 : y < .06 ? .035 + (y + .02) / .08 * .5 : .535 - Math.min(1, (y - .06) / .5) * .36; sc[i * 3] = v * .97; sc[i * 3 + 1] = v; sc[i * 3 + 2] = v * 1.04; }
+  sky.setAttribute('color', new T.BufferAttribute(sc, 3)); s.add(new T.Mesh(sky, new T.MeshBasicMaterial({ vertexColors: true, side: T.BackSide })));
   add('#ffffff', 5, 12, 3.2, [0, 8, 0], [Math.PI / 2, 0, 0]);
   add('#ffffff', 1.7, 14, 2, [0, 6, 9], [0, 0, 0]); add('#ffffff', 1.7, 14, 2, [0, 6, -9], [0, 0, 0]);
   add('#ffffff', 2.2, 5, 4, [12, 4, 0], [0, Math.PI / 2, 0]); add('#ffffff', 1.6, 5, 4, [-12, 4, 0], [0, Math.PI / 2, 0]);
@@ -40,18 +41,16 @@ function setup({ T }) {
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12;
   const scene = new T.Scene(); scene.environment = studio(T, renderer);
-  const sun = new T.DirectionalLight('#ffffff', 1.3); sun.position.set(3, 6, 4); scene.add(sun, new T.HemisphereLight('#ffffff', '#5a6066', .55));
+  const sun = new T.DirectionalLight('#ffffff', 1.15); sun.position.set(3, 6, 4); scene.add(sun, new T.HemisphereLight('#ffffff', '#5a6066', .12));
   const cam = new T.PerspectiveCamera(26, 1, .1, 60);
-  // 床の影（ぼかした楕円）
-  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
-  const g = x.createRadialGradient(128, 128, 30, 128, 128, 128); g.addColorStop(0, 'rgba(0,0,0,.8)'); g.addColorStop(.45, 'rgba(0,0,0,.5)'); g.addColorStop(.75, 'rgba(0,0,0,.14)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
-  const shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false })); shadow.rotation.x = -Math.PI / 2; scene.add(shadow);
+  // 床の影は、モデルごとに計算した陰を使う
+  const shadowMat = new T.MeshBasicMaterial({ color: '#000', transparent: true, depthWrite: false });
+  shadowMat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _ao; varying float vAo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vAo = _ao;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAo;').replace('#include <opaque_fragment>', 'diffuseColor.a = clamp((.95 - vAo) * 1.35, 0.0, .93); outgoingLight = vec3(.02, .022, .025);\n#include <opaque_fragment>'); };
   const P = (o) => new T.MeshPhysicalMaterial(o), hex = hexTexture(T);
   const mats = {
-    paint: P({ color: '#eeeeea', roughness: .42, clearcoat: 1, clearcoatRoughness: .06 }),
-    matte: P({ color: '#24282c', roughness: .5, metalness: .15, clearcoat: .25, clearcoatRoughness: .5, envMapIntensity: 1.6 }),
-    glass: P({ color: '#0b1013', roughness: .04, metalness: 0, transparent: true, opacity: .8, envMapIntensity: .3, side: T.DoubleSide, depthWrite: false }),
+    paint: P({ color: '#dedfdd', roughness: .42, clearcoat: 1, clearcoatRoughness: .06 }),
+    matte: P({ color: '#24282c', roughness: .5, metalness: .15, clearcoat: .25, clearcoatRoughness: .5, envMapIntensity: 1.1 }),
+    glass: P({ color: '#0b1013', roughness: .17, metalness: 0, transparent: true, opacity: .8, envMapIntensity: .3, side: T.DoubleSide, depthWrite: false }),
     clear: P({ color: '#5b6870', roughness: .04, transparent: true, opacity: .38, side: T.DoubleSide, depthWrite: false }),
     alloy: new T.MeshStandardMaterial({ color: '#a4a9ad', roughness: .38, metalness: .55 }), rim: new T.MeshStandardMaterial({ color: '#1b1c1e', roughness: .35, metalness: .4 }),
     silver: new T.MeshStandardMaterial({ color: '#c3c7ca', roughness: .34, metalness: .6 }), gold: new T.MeshStandardMaterial({ color: '#d9a441', roughness: .32, metalness: .55 }), disc: new T.MeshStandardMaterial({ color: '#b4b8bb', roughness: .35, metalness: .6 }),
@@ -59,22 +58,42 @@ function setup({ T }) {
     lens: P({ color: '#000000', roughness: .03, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: .75 }),
     mirrorc: new T.MeshStandardMaterial({ color: '#f2f4f5', roughness: .2, metalness: .72, envMapIntensity: 1.5, side: T.DoubleSide }), chrome: new T.MeshStandardMaterial({ color: '#e6e9eb', roughness: .14, metalness: .95, envMapIntensity: 1.3, side: T.DoubleSide }),
     redlens: P({ color: '#000000', roughness: .03, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: .75 }), tailled: new T.MeshStandardMaterial({ color: '#e8182a', emissive: '#ff1020', emissiveIntensity: .4 }),
+    plastic: P({ color: '#1a1c1e', roughness: .62, envMapIntensity: .9 }), tire: new T.MeshStandardMaterial({ color: '#17181a', roughness: .86, envMapIntensity: .8 }), cast: new T.MeshStandardMaterial({ color: '#6b7074', roughness: .5, metalness: .5 }),
+    taildark: P({ color: '#3a0408', roughness: .25, emissive: '#2a0004', emissiveIntensity: .25 }),
     badge: new T.MeshStandardMaterial({ color: '#dfe3e6', roughness: .28, metalness: .35 }),
     bulb: P({ color: '#8fa3b5', roughness: .03, metalness: .1, clearcoat: 1, envMapIntensity: 1.6 }), house: new T.MeshStandardMaterial({ color: '#0b0c0e', roughness: .32, metalness: .2, side: T.DoubleSide }),
     ledoff: new T.MeshStandardMaterial({ color: '#d9e0e4', roughness: .25, metalness: .1, emissive: '#ffffff', emissiveIntensity: .12 }),
     redin: new T.MeshStandardMaterial({ color: '#b00012', roughness: .28, emissive: '#6a0008', emissiveIntensity: .35 }), smokein: new T.MeshStandardMaterial({ color: '#8d9498', roughness: .25, metalness: .6, envMapIntensity: 1.2 }),
-    smoke: P({ color: '#0a0c0d', roughness: .08, transparent: true, opacity: .72, side: T.DoubleSide }),
+    smoke: P({ color: '#0a0c0d', roughness: .2, envMapIntensity: .4, transparent: true, opacity: .8, side: T.DoubleSide }),
     lamp: P({ color: '#e4eaee', roughness: .12, metalness: .35, clearcoat: 1 }), led: new T.MeshStandardMaterial({ color: '#fff', emissive: '#f2f8ff', emissiveIntensity: 1.6 }),
     tail: P({ color: '#a3000f', roughness: .15, clearcoat: 1, emissive: '#5a0008', emissiveIntensity: .6 }),
-    black: P({ color: '#060708', roughness: .22, clearcoat: 1, clearcoatRoughness: .1, envMapIntensity: .8 }), trim: new T.MeshStandardMaterial({ color: '#0d0e0f', roughness: .7, envMapIntensity: .7 }),
+    black: P({ color: '#060708', roughness: .3, clearcoat: .7, clearcoatRoughness: .3, envMapIntensity: .55 }), trim: new T.MeshStandardMaterial({ color: '#0d0e0f', roughness: .7, envMapIntensity: .7 }),
     gap: new T.MeshBasicMaterial({ color: '#1b1d1f' }), dark: new T.MeshBasicMaterial({ color: '#040505', side: T.DoubleSide }),
+    inner: new T.MeshBasicMaterial({ color: '#0b0c0d', side: T.BackSide }),
     mesh: new T.MeshStandardMaterial({ map: hex, roughness: .6, metalness: .3 }),
   };
   for (const m of Object.values(mats)) if (m.isMeshStandardMaterial) m.envMap = scene.environment;   // 個別に持たせないと envMapIntensity が効かない
   mats.mesh.onBeforeCompile = s => {   // 網目は位置から貼る（モデルに貼り付け情報を持たせない）
     s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n vMapUv = (modelMatrix * vec4(position, 1.0)).zy * vec2(26.0, 44.0);');
   };
-  return { T, renderer, scene, cam, shadow, mats, loader: null };
+  // 陰（モデルが持つ _AO）を、まわりの光と映り込みに掛ける
+  for (const [k, m] of Object.entries(mats)) if (m.isMeshStandardMaterial) {
+    const old = k === 'mesh' ? m.onBeforeCompile : null;
+    m.onBeforeCompile = (s, r) => {
+      old?.(s, r);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float _ao; varying float vAo;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vAo = _ao;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAo;').replace('#include <aomap_fragment>', `
+        float aoD = vAo * vAo * (3.0 - 2.0 * vAo) * .35 + vAo * .65, aoS = clamp(pow(saturate(dot(geometryNormal, geometryViewDir)) + aoD, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + aoD, 0.0, 1.0);
+        reflectedLight.indirectDiffuse *= aoD; reflectedLight.directDiffuse *= mix(.2, 1.0, aoD); reflectedLight.indirectSpecular *= aoS; reflectedLight.directSpecular *= aoD;
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularIndirect *= aoS; clearcoatSpecularDirect *= aoD;
+        #endif`);
+    };
+    m.customProgramCacheKey = () => 'ao-' + (old ? 'mesh' : 'std');
+  }
+  for (const [k, m] of Object.entries(mats)) m.name = k;
+  mats.shadow = shadowMat;
+  return { T, renderer, scene, cam, mats, loader: null };
 }
 
 async function loadModel(file) {
@@ -85,9 +104,14 @@ async function loadModel(file) {
     const p = R.loader.loadAsync(`models/${file}.glb`).then(g => {
       const o = g.scene;
       o.traverse(m => { if (m.isMesh && R.mats[m.material.name]) m.material = R.mats[m.material.name]; if (m.isMesh && m.material.name === 'seat') m.material.side = R.T.DoubleSide; });
+      o.traverse(m => { const g = m.geometry; if (g && !g.attributes._ao) g.setAttribute('_ao', new R.T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); });   // 陰のない古いモデルでも真っ黒にしない
+      // 車体の裏側に暗い内張りを付ける（無いと、窓ごしに背景が透けて白く見える）
+      const skin = []; o.traverse(m => { if (m.isMesh && ['paint', 'black', 'plastic'].includes(m.material.name) && /^body/.test(m.name + ' ' + m.parent.name)) skin.push(m); });
+      for (const m of skin) { const i = new R.T.Mesh(m.geometry, R.mats.inner); m.add(i); }
       o.rotation.y = -Math.PI / 2;   // 前を手前に向ける
       o.updateMatrixWorld(true);
-      const b = new R.T.Box3().setFromObject(o), s = b.getSize(new R.T.Vector3()), c = b.getCenter(new R.T.Vector3());
+      const b = new R.T.Box3(); o.traverse(m => { if (m.isMesh && m.material !== R.mats.shadow) b.expandByObject(m); });
+      const s = b.getSize(new R.T.Vector3()), c = b.getCenter(new R.T.Vector3());
       return { o, size: s, center: c };
     });
     cache.set(file, p); p.catch(() => cache.delete(file));
@@ -100,9 +124,9 @@ export async function showModel(el, file) {
   const m = await loadModel(file);
   if (!el.isConnected) return null;
   hideModel();
-  const { T, renderer, scene, cam, shadow } = R, cv = renderer.domElement;
+  const { T, renderer, scene, cam } = R, cv = renderer.domElement;
   el.prepend(cv); cv.className = 'v3-canvas';
-  scene.add(m.o); shadow.scale.set(m.size.x * 1.5, m.size.z * 1.22, 1); shadow.position.set(m.center.x, .004, m.center.z);
+  scene.add(m.o);
   const st = { el, m, yaw: VIEWS.angle[1], pitch: VIEWS.angle[2], zoom: 1, goal: null, spin: !matchMedia('(prefers-reduced-motion: reduce)').matches, ...keep[file], raf: 0, last: 0, seen: true };
   cur = st; st.file = file;
   const draw = () => {
