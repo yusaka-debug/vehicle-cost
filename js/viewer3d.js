@@ -3,9 +3,14 @@
 // モデルは models/*.glb（tools/models で作る）。材質は名前で決まるので、色やパーツは後から差し替えられる
 const JB7 = { file: 'jb7', name: 'JB7', credit: {
   title: 'Honda Life 1/64 scale', url: 'https://www.thingiverse.com/thing:4778081', by: 'dendeba', how: '色分け・改造', byUrl: 'https://www.thingiverse.com/dendeba', license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' } };
-// 社外パーツ: 別の glb に入れてあり、カスタム表示のときだけ読み込む。key は glb の部品名、hide は付け替えで外す純正部品
+// 社外パーツ: 別の glb に入れてあり、カスタム表示のときだけ読み込む。key は glb の部品名、hide は付け替えで外す純正部品。
+// tag は部品名の引き出し線: up=true なら名前を上に置く。at は線の先 [x,y,z, 面の向きx,y,z]（モデルの座標。左右は自動で反転）で、こちらを向いているものを使う
 const FL5_PARTS = { file: 'fl5_custom', list: [
-  { key: 'lip', name: 'フロントリップ' }, { key: 'side', name: 'サイドスポイラー' }, { key: 'aero', name: 'リアスポイラー', hide: 'wing' }, { key: 'rear', name: 'リア下まわり' }, { key: 'strap', name: '牽引ストラップ' }] };
+  { key: 'lip', name: 'フロントリップ', tag: { at: [[2.35, .165, .25, 1, .45, 0], [2.03, .165, .885, .6, .45, .8]] } },
+  { key: 'side', name: 'サイドスポイラー', tag: { at: [[-.10, .158, .950, 0, .45, 1]] } },
+  { key: 'aero', name: 'リアスポイラー', hide: 'wing', tag: { up: true, at: [[-2.10, 1.275, .70, -.25, .15, .95], [-2.20, 1.312, .20, -.75, .65, 0]] } },
+  { key: 'rear', name: 'リア下まわり', tag: { at: [[-2.13, .182, .835, -.6, .45, .8]] } },
+  { key: 'strap', name: '牽引ストラップ', tag: { at: [[-2.294, .235, -.43, -1, 0, 0]], one: true } }] };
 /** カスタムの記録の商品名から、どの部品かを見分ける。分からなければ [] */
 export function partsOfTitle(title) {
   const t = String(title || '').normalize('NFKC').replace(/クリップ|グリップ|スリップ|ストリップ|フリップ|ドリップ|トリップ(?=メーター|計)|リップスティック/g, ''), has = r => r.test(t), rear = /リア|リヤ|後部|トランク|rear|trunk/i, side = /サイド|side/i;
@@ -156,11 +161,57 @@ function loadParts(m, parts) {
 const nodeKey = n => n.name.replace(/_L$/, '');
 /** on = 付ける部品の key の一覧（空ならノーマル） */
 async function dress(m, parts, on) {
-  if (!parts) return;
+  m.on = []; if (!parts) return;
   m.want = on; const o = on.length ? await loadParts(m, parts) : m.parts && await m.parts.catch(() => null); if (m.want !== on) return;   // 読み込み中に押し直されたら、後の方に従う
   if (o) for (const c of o.children) c.visible = on.includes(nodeKey(c));
   const off = parts.list.filter(p => p.hide && on.includes(p.key)).map(p => p.hide);
   for (const c of m.o.children) if (c !== o) c.visible = !off.includes(nodeKey(c));
+  m.on = on;
+}
+
+// ---------- 部品名の引き出し線（3D の上に重ねる。名前は上か下の余白に並べ、部品へ線を引く） ----------
+const TAG_ROOM = 48;   // 名前を置くために、車の上下に空けておく高さ(px)
+function makeTags(el, parts) {
+  const box = document.createElement('div'); box.className = 'v3-tags'; box.setAttribute('aria-hidden', 'true');   // 同じ内容が下のボタンにあるので、読み上げからは外す
+  box.innerHTML = `<svg>${parts.list.map(() => '<g><path class="h"/><path/><circle r="4.5"/></g>').join('')}</svg>${parts.list.map(p => `<b>${p.name}</b>`).join('')}`;
+  el.append(box);
+  const g = box.querySelectorAll('g'), b = box.querySelectorAll('b');
+  const list = parts.list.map((p, i) => ({ p, g: g[i], b: b[i], w: b[i].offsetWidth, h: b[i].offsetHeight, at: p.tag.at.flatMap(a => p.tag.one ? [a] : [a, [a[0], a[1], -a[2], a[3], a[4], -a[5]]]) }));
+  return { box, list };
+}
+/** 横一列に、線の先の近くへ重ならないように並べる。入りきらなければ2段 */
+function lineUp(row, W) {
+  const gap = 6, pad = 8; row.sort((a, b) => a.x - b.x);
+  const fit = r => {
+    let x = pad; for (const t of r) { t.l = Math.max(x, Math.min(t.x - t.w / 2, W - pad - t.w)); x = t.l + t.w + gap; }
+    x = W - pad; for (const t of [...r].reverse()) { t.l = Math.min(t.l, x - t.w); x = t.l - gap; }
+  };
+  const two = row.reduce((s, t) => s + t.w + gap, pad * 2 - gap) > W;
+  if (two) { fit(row.filter((_, i) => i % 2 === 0)); fit(row.filter((_, i) => i % 2)); } else fit(row);
+  row.forEach((t, i) => { t.row = two ? i % 2 : 0; });
+}
+function drawTags(st, cam, T) {
+  const { el, m, tags } = st; if (!tags) return;
+  const W = el.clientWidth, H = el.clientHeight, v = new T.Vector3(), n = new T.Vector3(), rows = [[], []];
+  for (const t of tags.list) {
+    let best = .12, hit = null;   // これより横を向いた面は、車体に隠れているとみなして出さない
+    if (m.on?.includes(t.p.key)) for (const a of t.at) {
+      v.set(a[0], a[1], a[2]).applyMatrix4(m.o.matrixWorld); n.set(a[3], a[4], a[5]).normalize().transformDirection(m.o.matrixWorld);
+      const d = n.dot(cam.position.clone().sub(v).normalize()); if (d <= best) continue;
+      v.project(cam); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
+      if (x > 4 && x < W - 4 && y > 4 && y < H - 4) { best = d; hit = [x, y]; }
+    }
+    t.b.classList.toggle('on', !!hit); t.g.classList.toggle('on', !!hit);
+    if (hit) { [t.x, t.y] = hit; rows[t.p.tag.up ? 0 : 1].push(t); }
+  }
+  rows.forEach((row, low) => {
+    lineUp(row, W);
+    for (const t of row) {
+      const y = low ? H - 10 - t.h - t.row * (t.h + 5) : 10 + t.row * (t.h + 5), ex = Math.max(t.l + 10, Math.min(t.x, t.l + t.w - 10)), ey = low ? y : y + t.h;
+      t.b.style.transform = `translate(${t.l.toFixed(1)}px,${y.toFixed(1)}px)`;
+      const d = `M${t.x.toFixed(1)} ${t.y.toFixed(1)}L${ex.toFixed(1)} ${ey.toFixed(1)}`, [h, l, c] = t.g.children; h.setAttribute('d', d); l.setAttribute('d', d); c.setAttribute('cx', t.x.toFixed(1)); c.setAttribute('cy', t.y.toFixed(1));
+    }
+  });
 }
 
 /** el の中にモデルを出す。戻り値で向きと部品を変えられる */
@@ -173,11 +224,11 @@ export async function showModel(el, file, parts = null, on = []) {
   el.prepend(cv); cv.className = 'v3-canvas';
   scene.add(m.o);
   const st = { el, m, yaw: VIEWS.angle[1], pitch: VIEWS.angle[2], zoom: 1, goal: null, spin: !matchMedia('(prefers-reduced-motion: reduce)').matches, ...keep[file], raf: 0, last: 0, seen: true };
-  cur = st; st.file = file;
+  cur = st; st.file = file; st.tags = parts && makeTags(el, parts);
   const draw = () => {
     const a = T.MathUtils.degToRad(st.yaw), p = T.MathUtils.degToRad(st.pitch), v = T.MathUtils.degToRad(cam.fov / 2), asp = cam.aspect;
     // どの向きでも枠に収まる距離（箱の8つの角が全部入る所まで離れる）
-    const tv = Math.tan(v), th = tv * asp, sa = Math.sin(-a), ca = Math.cos(a), sp = Math.sin(p), cp = Math.cos(p); let d = 0;
+    const tan = Math.tan(v), th = tan * asp, tv = st.tags ? tan * (1 - 2 * TAG_ROOM / Math.max(el.clientHeight, 200)) : tan, sa = Math.sin(-a), ca = Math.cos(a), sp = Math.sin(p), cp = Math.cos(p); let d = 0;
     for (let i = 0; i < 8; i++) {
       const X = (i & 1 ? .5 : -.5) * m.size.x * .94, Y = (i & 2 ? .5 : -.5) * m.size.y, Z = (i & 4 ? .5 : -.5) * m.size.z * .94;
       const f = X * sa + Z * ca, n = f * cp + Y * sp;
@@ -185,7 +236,7 @@ export async function showModel(el, file, parts = null, on = []) {
     }
     d = d * 1.03 / st.zoom;
     cam.position.set(m.center.x + d * Math.sin(-a) * Math.cos(p), m.center.y + d * Math.sin(p), m.center.z + d * Math.cos(a) * Math.cos(p));
-    cam.lookAt(m.center.x, m.center.y - m.size.y * .02, m.center.z); renderer.render(scene, cam);
+    cam.lookAt(m.center.x, m.center.y - m.size.y * .02, m.center.z); renderer.render(scene, cam); drawTags(st, cam, T);
   };
   const tick = t => {
     st.raf = 0;
@@ -225,5 +276,5 @@ export async function showModel(el, file, parts = null, on = []) {
     set(yaw, pitch, zoom = 1) { Object.assign(st, { yaw, pitch, zoom, spin: false, goal: null }); draw(); },
   };
 }
-function stop(st) { keep[st.file] = { yaw: st.yaw, pitch: st.pitch, zoom: st.zoom, spin: st.spin }; cancelAnimationFrame(st.raf); st.ro.disconnect(); st.io.disconnect(); R.scene.remove(st.m.o); if (cur === st) cur = null; }
+function stop(st) { keep[st.file] = { yaw: st.yaw, pitch: st.pitch, zoom: st.zoom, spin: st.spin }; cancelAnimationFrame(st.raf); st.ro.disconnect(); st.io.disconnect(); st.tags?.box.remove(); R.scene.remove(st.m.o); if (cur === st) cur = null; }
 export function hideModel() { if (cur) stop(cur); R?.renderer.domElement.remove(); }
