@@ -108,6 +108,7 @@ class Skin:
         w = (d[i] / (d[i] - d[j]))[:, None]
         nv = s.v[i] * (1 - w) + s.v[j] * w
         base = len(s.v); s.v = np.vstack([s.v, nv])
+        if getattr(s, 'n', None) is not None: q = s.n[i] * (1 - w) + s.n[j] * w; s.n = np.vstack([s.n, q / np.maximum(np.linalg.norm(q, axis=1), 1e-9)[:, None]])   # 向きを持つ面（MeshSkin）は切り口の向きも補う
         ab, ac = base + inv[:len(a)], base + inv[len(a):]
         new = np.vstack([np.stack([a, ab, ac], 1), np.stack([ab, b, c], 1), np.stack([ab, c, ac], 1)])
         s.t = np.vstack([t[~cut], new]); s.m = np.concatenate([s.m[~cut], M, M, M])

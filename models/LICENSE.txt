@@ -13,4 +13,8 @@ mc51.glb
   変更点: 整備用スタンドを外して両輪を接地、見えない面の削除、面の削減、色の変更、灯火の縁・車輪の線・無地のナンバーの追加、陰の計算。
 
 jb7.glb
-  このアプリのために作った自作モデル（tools/models/jb7.py）
+  This work is based on "Honda Life 1/64 scale" (https://www.thingiverse.com/thing:4778081)
+  by dendeba (https://www.thingiverse.com/dendeba)
+  licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+  Changes: scaled to full size, colored by part, front bumper / grilles / lights / side skirts / rear spoiler reshaped, hood scoop, wheels, interior, wipers and blank license plates added, ambient occlusion baked (tools/models/life_import.py).
+  変更点: 実車の大きさに拡大、部品ごとの色分け、前のバンパー・グリル・灯火・裾・後ろの羽根の作り直し、ボンネットの吸気口・車輪・車内・ワイパー・無地のナンバーの追加、陰の計算。
