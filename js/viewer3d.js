@@ -8,7 +8,7 @@ const JB7 = { file: 'jb7', name: 'JB7', credit: {
 // look は部品へ寄るときの向き [横, 縦]。横は今見ている側に合わせて左右を反転（one=true は反転しない）。half=true は手前の片側だけを枠に収める
 const FL5_PARTS = { file: 'fl5_custom', list: [
   { key: 'lip', name: 'フロントリップ', look: [-26, 11], tag: { at: [[2.35, .165, .25, 1, .45, 0], [2.03, .165, .885, .6, .45, .8]] } },
-  { key: 'side', name: 'サイドスポイラー', look: [-66, 13], half: true, tag: { at: [[-.10, .158, .950, 0, .45, 1]] } },
+  { key: 'side', name: 'サイドスポイラー', look: [-66, 13], half: true, tag: { at: [[-.10, .160, .954, 0, .45, 1]] } },
   { key: 'aero', name: 'リアスポイラー', hide: 'wing', look: [-150, 18], tag: { up: true, at: [[-2.10, 1.275, .70, -.25, .15, .95], [-2.20, 1.312, .20, -.75, .65, 0]] } },
   { key: 'rear', name: 'リア下まわり', look: [-156, 11], tag: { at: [[-2.13, .182, .835, -.6, .45, .8]] } },
   { key: 'strap', name: '牽引ストラップ', look: [-158, 9], tag: { at: [[-2.294, .235, -.43, -1, 0, 0]], one: true } }] };
@@ -159,7 +159,7 @@ function loadParts(m, parts) {
   }).catch(e => { m.parts = null; throw e; });
   return m.parts;
 }
-const nodeKey = n => n.name.replace(/_L$/, '');
+const nodeKey = n => n.name.replace(/_(L|\d+)$/, '');   // 左右対称のものは _L、同じ名前の2つ目は読み込み時に _1 が付く
 /** on = 付ける部品の key の一覧（空ならノーマル） */
 async function dress(m, parts, on) {
   m.on = []; if (!parts) return;
