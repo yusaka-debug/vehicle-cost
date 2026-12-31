@@ -332,7 +332,7 @@ def ball(c, s, seg=20):
 COL = {  # 色, 金属感, 粗さ（アプリ側 js/viewer3d.js でも同じ名前の材質に置き換える）
     'paint': ('#f2f2ee', 0, .35), 'glass': ('#0c1012', 0, .05), 'black': ('#0b0c0d', 0, .25), 'gloss': ('#08090a', 0, .16), 'trim': ('#17191a', 0, .7), 'gap': ('#26292b', 0, .9), 'mesh': ('#101213', .2, .6),
     'chrome': ('#d9dcde', 1, .15), 'silver': ('#a9adb0', .9, .35), 'red': ('#c8102e', 0, .4), 'lamp': ('#dfe6ea', .3, .1), 'led': ('#ffffff', 0, .3), 'tail': ('#b00012', 0, .15), 'tire': ('#141414', 0, .9),
-    'rim': ('#1a1b1d', .6, .4), 'disc': ('#8f9396', .9, .4), 'seat': ('#a5121f', 0, .85), 'gold': ('#c79a3a', .9, .3), 'amber': ('#e07a10', 0, .3), 'matte': ('#202326', .1, .55), 'alloy': ('#7d8184', .8, .45), 'clear': ('#8b979e', 0, .05), 'plate': ('#f4f4f0', 0, .6), 'dark': ('#050606', 0, 1), 'yplate': ('#f2b807', 0, .6), 'smoke': ('#15181a', 0, .1), 'seatb': ('#101112', 0, .85), 'lens': ('#ffffff', 0, .03), 'taildark': ('#2a0508', 0, .2), 'tailglass': ('#5a0208', 0, .05), 'headglass': ('#101416', 0, .03), 'wrap': ('#24282c', .15, .5), 'carpet': ('#5a0c12', 0, .9), 'shadow': ('#000000', 0, 1), 'plastic': ('#1b1d1f', 0, .6), 'cast': ('#5a5e61', .6, .5), 'badge': ('#d4d8db', .3, .3), 'drl': ('#ffffff', 0, .3), 'foglamp': ('#ffffff', 0, .3), 'redlens': ('#a00010', 0, .03), 'tailled': ('#ff2030', 0, .3), 'mirrorc': ('#e4e8ea', 1, .1), 'bulb': ('#dfe8f0', .2, .05), 'house': ('#0a0b0c', 0, .35), 'ledoff': ('#cfd6da', 0, .3), 'redin': ('#c00014', 0, .3), 'smokein': ('#5a5f63', .5, .3)}
+    'rim': ('#1a1b1d', .6, .4), 'disc': ('#8f9396', .9, .4), 'seat': ('#a5121f', 0, .85), 'gold': ('#c79a3a', .9, .3), 'amber': ('#e07a10', 0, .3), 'matte': ('#202326', .1, .55), 'alloy': ('#7d8184', .8, .45), 'clear': ('#8b979e', 0, .05), 'plate': ('#f4f4f0', 0, .6), 'dark': ('#050606', 0, 1), 'yplate': ('#f2b807', 0, .6), 'smoke': ('#15181a', 0, .1), 'seatb': ('#101112', 0, .85), 'lens': ('#ffffff', 0, .03), 'taildark': ('#2a0508', 0, .2), 'tailglass': ('#5a0208', 0, .05), 'headglass': ('#101416', 0, .03), 'wrap': ('#24282c', .15, .5), 'carpet': ('#5a0c12', 0, .9), 'shadow': ('#000000', 0, 1), 'plastic': ('#1b1d1f', 0, .6), 'cast': ('#5a5e61', .6, .5), 'badge': ('#d4d8db', .3, .3), 'drl': ('#ffffff', 0, .3), 'foglamp': ('#ffffff', 0, .3), 'redlens': ('#a00010', 0, .03), 'tailled': ('#ff2030', 0, .3), 'mirrorc': ('#e4e8ea', 1, .1), 'bulb': ('#dfe8f0', .2, .05), 'house': ('#0a0b0c', 0, .35), 'ledoff': ('#cfd6da', 0, .3), 'redin': ('#c00014', 0, .3), 'lampgray': ('#3a3f43', .5, .3), 'net': ('#6e7479', .4, .5), 'netbar': ('#6e7479', .2, .6), 'smokein': ('#5a5f63', .5, .3)}
 CLEAR = {'tailglass', 'headglass', 'glass', 'clear', 'lens', 'redlens', 'smoke', 'shadow'}
 def dice(v, n, t, L=.05):
     """長い辺を分けて細かくする（陰を細かく持たせるため）"""
@@ -367,14 +367,14 @@ def occlusion(P, N, S, dirs=int(os.environ.get('AO', 160)), cell=.007, bias=.012
         got[k] += c[k] * vis * g; tot[k] += c[k]
     return np.clip(got / np.maximum(tot, 1e-6) / ((1 + down) / 2 + .02), 0, 1)
 class Model:
-    def __init__(s, bike=False, fine=True): s.nodes = {}; s.sh = []; s.bike = bike; s.fine = fine; s.uv = {}; s.tex = {}; s.ghost = set()   # ghost: 陰の計算にだけ使って書き出さない部品。uv: (部品,材質)ごとの模様の貼り位置、tex: 材質ごとの画像(PNG)。 fine=False: 面を細かく分けない（取り込んだモデル用）
+    def __init__(s, bike=False, fine=True): s.nodes = {}; s.sh = []; s.bike = bike; s.fine = fine; s.uv = {}; s.tex = {}; s.ghost = set(); s.noshade = set()   # noshade: まわりに陰を落とさない部品（左右対称の部品の片側にだけ付くもの）。 ghost: 陰の計算にだけ使って書き出さない部品。uv: (部品,材質)ごとの模様の貼り位置、tex: 材質ごとの画像(PNG)。 fine=False: 面を細かく分けない（取り込んだモデル用）
     def shade(s):
         """陰を計算して頂点に持たせ、床の影も作る"""
         S = []; rng = np.random.default_rng(1)
         for (part, mirror), ms in s.nodes.items():
             for mat, g in ms.items():
                 if s.fine and mat not in CLEAR and mat not in ('dark',): g[:] = [(*dice(np.asarray(v, float), np.asarray(n, float), np.asarray(t), .16 if part in ('seat', 'cabin', 'underbody') and not s.bike else .03 if part == 'swingarm' else .05), h) for v, n, t, h in g]
-                if mat in CLEAR: continue
+                if mat in CLEAR or part in s.noshade: continue
                 for v, n, t, h in g:
                     a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; ar = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2; k = np.ceil(ar / (.005 ** 2)).astype(int).clip(1, 400); i = np.repeat(np.arange(len(t)), k); r = rng.random((len(i), 2)); r = np.where(r.sum(1, keepdims=True) > 1, 1 - r, r)
                     p = a[i] + (b - a)[i] * r[:, :1] + (c - a)[i] * r[:, 1:]; S.append(p.astype('f4'))
@@ -436,6 +436,7 @@ class Model:
         js = json.dumps(j, separators=(',', ':'), ensure_ascii=False).encode(); js += b' ' * (-len(js) % 4)
         with open(path, 'wb') as f:
             f.write(struct.pack('<III', 0x46546C67, 2, 28 + len(js) + len(buf))); f.write(struct.pack('<II', len(js), 0x4E4F534A) + js); f.write(struct.pack('<II', len(buf), 0x004E4942) + buf)
+        if os.environ.get('KIT_LIST'): print({f'{p}/{m}': sum(len(q[2]) for q in g) * (2 if mi else 1) for (p, mi), ms in s.nodes.items() for m, g in ms.items() if sum(len(q[2]) for q in g) > 4000})
         print(f'{path}: {(28 + len(js) + len(buf)) / 1024:.0f}KB, {ntri} 三角形, 部品 {len(s.nodes)}')
 
 # ---------- 車輪 ----------

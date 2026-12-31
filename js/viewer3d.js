@@ -94,6 +94,7 @@ function setup({ T }) {
     ledoff: new T.MeshStandardMaterial({ color: '#d9e0e4', roughness: .25, metalness: .1, emissive: '#ffffff', emissiveIntensity: .12 }),
     redin: new T.MeshStandardMaterial({ color: '#b00012', roughness: .28, emissive: '#6a0008', emissiveIntensity: .35 }), smokein: new T.MeshStandardMaterial({ color: '#8d9498', roughness: .25, metalness: .6, envMapIntensity: 1.2 }),
     smoke: P({ color: '#0a0c0d', roughness: .2, envMapIntensity: .4, transparent: true, opacity: .8, side: T.DoubleSide }),
+    lampgray: new T.MeshStandardMaterial({ color: '#43484c', roughness: .48, metalness: .35, envMapIntensity: .9 }), net: new T.MeshStandardMaterial({ color: '#5c6166', roughness: .45, metalness: .45 }), netbar: new T.MeshStandardMaterial({ color: '#63686c', roughness: .6, metalness: .2 }),   // ライトの箱の内側・グリルの網と横の板
     lamp: P({ color: '#e4eaee', roughness: .12, metalness: .35, clearcoat: 1 }), led: new T.MeshStandardMaterial({ color: '#fff', emissive: '#f2f8ff', emissiveIntensity: 1.6 }),
     tail: P({ color: '#a3000f', roughness: .15, clearcoat: 1, emissive: '#5a0008', emissiveIntensity: .6 }),
     black: P({ color: '#060708', roughness: .3, clearcoat: .7, clearcoatRoughness: .3, envMapIntensity: .55 }), trim: new T.MeshStandardMaterial({ color: '#0d0e0f', roughness: .7, envMapIntensity: .7 }),
