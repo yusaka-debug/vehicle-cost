@@ -5,13 +5,13 @@ PC でもクラウド（claude.ai/code）でも、このファイルのルール
 ## アプリ
 - ビルド不要の PWA（素の HTML/CSS/JS、ES modules）。`index.html` を開けば動く
 - 公開: GitHub Pages（main ブランチの直下）→ https://yusaka-debug.github.io/vehicle-cost/
-  main に入った時点で利用者（作者と友達）全員のアプリが更新される
+  main に入った時点で公開中のアプリが更新される（使っているのは作者だけ。2026-12-31 時点で友達は使っていない）
 - 動作確認: リポジトリ直下で `python -m http.server 8765` → http://localhost:8765/
 
 ## 最優先の方針
 - **PC でも携帯でも同じデータが同じように見えること。** PC 幅（900px 以上）とスマホ幅（375px）の両方で表示を確認する
 - 新しく保存する情報は必ず同期の対象にする（記録・設定の `extra` に入れる。ファイルは `extra.files` 形式で `js/sync.js` の `syncFiles` が Drive へ上げる）
-- 端末の保存名（localStorage `jb7rc.*`、IndexedDB `jb7rc-files`）は変えない。保存データの形を変えるときは古いデータも読めるようにする（友達も使っている）
+- 端末の保存名（localStorage `jb7rc.*`、IndexedDB `jb7rc-files`）は変えない。保存データの形を変えるときは古いデータも読めるようにする（PC と携帯に古いデータが残っている）
 
 ## 版の上げ方
 - 変更したら `js/data.js` の `APP_VERSION` と `sw.js` の `VERSION`（`jb7rc-x.y.z`）を**両方**上げる（上げないと携帯に古い画面が残る）
