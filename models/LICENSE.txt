@@ -20,5 +20,5 @@ jb7.glb
   This work is based on "Honda Life 1/64 scale" (https://www.thingiverse.com/thing:4778081)
   by dendeba (https://www.thingiverse.com/dendeba)
   licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-  Changes: scaled to full size, colored by part, nose / hood / fenders deformed to match the real car, front bumper / grilles / lights / side skirts / rear spoiler reshaped, rear end (tailgate, tail lights, bumper, emblem lettering) / door handles / panel lines rebuilt from measurements, hood scoop, wheels, interior, wipers and blank license plates added, ambient occlusion baked (tools/models/life_import.py).
-  変更点: 実車の大きさに拡大、部品ごとの色分け、ノーズ・ボンネット・フェンダーを実車に合わせて変形、前のバンパー・グリル・灯火・裾・後ろの羽根の作り直し、後ろまわり（バックドア・尾灯・バンパー・文字）とドアの取っ手・継ぎ目の作り直し、ボンネットの吸気口・車輪・車内・ワイパー・無地のナンバーの追加、陰の計算。
+  Changes: scaled to full size, colored by part, nose / hood / fenders deformed to match the real car, front bumper / grilles / lights / side skirts / rear spoiler reshaped, rear end (tailgate, tail lights, bumper, emblem lettering) / door handles / door mirrors / side steps / panel lines rebuilt from measurements, hood scoop, wheels, interior, wipers and blank license plates added, ambient occlusion baked (tools/models/life_import.py).
+  変更点: 実車の大きさに拡大、部品ごとの色分け、ノーズ・ボンネット・フェンダーを実車に合わせて変形、前のバンパー・グリル・灯火・裾・後ろの羽根の作り直し、後ろまわり（バックドア・尾灯・バンパー・文字）とドアの取っ手・ミラー・サイドステップ・継ぎ目の作り直し、ボンネットの吸気口・車輪・車内・ワイパー・無地のナンバーの追加、陰の計算。

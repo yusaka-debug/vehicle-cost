@@ -66,6 +66,20 @@ class MeshSkin(Skin):
         s.v, s.n, s.t, s.m, s.names = v, n, tt, np.asarray(lab)[g].copy(), list(names)
         if half: s.drop(lambda x, y, z: -z)
     def normals(s, e=0): return s.n
+    def heal(s, eps=3e-5):
+        """切り分けで辺の途中にできた頂点を、隣の三角形にも入れて、すき間の点を消す"""
+        for _ in range(12):
+            up, key = np.unique(np.round(s.v, 5), axis=0, return_inverse=True); key = key.reshape(-1); w = key[s.t]; e = np.sort(np.vstack([w[:, [0, 1]], w[:, [1, 2]], w[:, [2, 0]]]), 1); _, inv, c = np.unique(e, axis=0, return_inverse=True, return_counts=True); one = np.flatnonzero((c[inv.reshape(-1)] == 1) & (e[:, 0] != e[:, 1])); bk = np.unique(e[one]); tr = cKDTree(up[bk]); A, B_ = up[e[one, 0]], up[e[one, 1]]; ln = np.linalg.norm(B_ - A, axis=1); seen, nt, nm, nv, nn = set(), [], [], [], []; base = len(s.v)
+            for q, near in enumerate(tr.query_ball_point((A + B_) / 2, ln / 2)):
+                f, k = one[q] % len(s.t), one[q] // len(s.t)
+                if f in seen or len(near) < 3: continue
+                d = up[bk[near]] - A[q]; h = d @ (B_[q] - A[q]) / ln[q] ** 2; o = np.linalg.norm(d - h[:, None] * (B_[q] - A[q]), axis=1); g = np.flatnonzero((o < eps) & (h * ln[q] > 3e-5) & ((1 - h) * ln[q] > 3e-5))
+                if not len(g): continue
+                g = g[np.argmin(np.abs(h[g] - .5))]; a, b_, c_ = s.t[f, k], s.t[f, (k + 1) % 3], s.t[f, (k + 2) % 3]; pt = up[bk[near[g]]]; r_ = np.linalg.norm(pt - s.v[a]) / ln[q]; n = s.n[a] * (1 - r_) + s.n[b_] * r_
+                i = base + len(nv); nv.append(pt); nn.append(n / max(np.linalg.norm(n), 1e-9)); seen.add(f); s.t[f] = (a, i, c_); nt.append((i, b_, c_)); nm.append(s.m[f])
+            if not nv: break
+            s.v, s.n, s.t, s.m = np.vstack([s.v, nv]), np.vstack([s.n, nn]), np.vstack([s.t, nt]), np.r_[s.m, nm]
+        print('すき間を閉じた回数', _, len(s.t))
     def _w(s, where): return where(*s.mid().T, *s.fn().T)
     def fn(s): n = np.cross(s.v[s.t[:, 1]] - s.v[s.t[:, 0]], s.v[s.t[:, 2]] - s.v[s.t[:, 0]]); return n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
     def ray(s, axis, a, b, side=1):
@@ -106,17 +120,23 @@ RM = np.array([(.533, .542, 4), (.45, .542, 9), (.35, .542, 16), (.20, .542, 20)
               + [(a, c, 0) for a in np.arange(0, 1.3, .15) for c in (.33,)] + [(a, c, 0) for a in (1.02, 1.15, 1.30) for c in np.arange(.4, 1.5, .15)], float)   # 元データの面と、測った位置との差（mm）
 RM = np.vstack([RM, RM[RM[:, 0] > .01] * [-1, 1, 1]]); g = np.stack(np.meshgrid(np.arange(-.10, 1.34, .02), np.arange(.12, 1.50, .02), indexing='ij'), -1)
 co = RectBivariateSpline(g[:, 0, 0], g[0, :, 1], RBFInterpolator(RM[:, :2], RM[:, 2] * .001, kernel='thin_plate_spline', smoothing=.01)(g.reshape(-1, 2)).reshape(g.shape[:2])).ev
+# 後ろの角: 写真6枚の車の輪郭（奥側の角）と比べると、元データは角が丸すぎた。角だけ外へ出して、後ろの面を幅いっぱいまで平らに近づける
+_co0 = co; CORN = curve((.30, .070), (.46, .078), (.61, .082), (.76, .076), (.90, .074), (1.02, .069), (1.15, .060), (1.28, .053), (1.40, .050)); WIDE = curve((.30, .722), (.46, .726), (.61, .735), (.76, .725), (.90, .718), (1.02, .687), (1.15, .636), (1.28, .609), (1.38, .587), (1.50, .565))   # 張り出す量と、そこでの車の横幅
+def smin(a, b_, k=.030): h = np.clip(.5 + .5 * (b_ - a) / k, 0, 1); return b_ * (1 - h) + a * h - k * h * (1 - h)
+def co(u, y):
+    u, y = np.broadcast_arrays(np.asarray(u, float), np.asarray(y, float)); c0 = _co0(u, y); r_ = b0(np.clip(u, 0, 1.33), y) + c0; f = step(-y, -1.42, -1.22) * (1 - step(u, .84, 1.02))
+    return c0 + f * np.maximum(0, smin(r_ + CORN(y) * step(u, .50, .66), (WIDE(y) + .004) / np.sin(np.maximum(u, .2) / .85)) - r_)
 _p = P.copy(); _u = np.abs(ur(P[:, 0], P[:, 2])); _w2 = co(np.clip(_u, 0, 1.3), np.clip(P[:, 1], .3, 1.4)) * step(-P[:, 0], 1.00, 1.15) * step(-P[:, 1], -1.42, -1.36) * step(P[:, 1], .28, .40); _r = np.hypot(P[:, 0] + X0, P[:, 2]); _bd = np.isin(np.arange(len(P)), T[K == 'body'])
 for i, c in ((0, _p[:, 0] + X0), (2, _p[:, 2])): P[:, i] += _bd * _w2 * c / np.maximum(_r, .05)
 _q = np.hypot(P[:, 0] - RA, P[:, 1] - TR); _e = _bd * .034 * step(_q, .10, .30) * (1 - step(_q, .33, .52)) * step(P[:, 1], .20, .34) * (P[:, 1] < .95)   # 後輪の上の切り欠きを実車の大きさへ
 P[:, 0] += _e * (P[:, 0] - RA) / np.maximum(_q, .05); P[:, 1] += _e * (P[:, 1] - TR) / np.maximum(_q, .05); N, A = fnormal(P)
-RO = [(.600, 1.447), (.640, 1.442), (.674, 1.412), (.708, 1.335), (.720, 1.23), (.729, 1.12), (.736, 1.0), (.741, .90), (.737, .82), (.722, .768), (.692, .735), (.645, .700), (.605, .684), (.571, .669)]   # 尾灯の外側の縁
+RO = [(.600, 1.447), (.638, 1.440), (.671, 1.409), (.703, 1.333), (.713, 1.227), (.719, 1.116), (.721, .997), (.721, .902), (.719, .823), (.705, .774), (.678, .742), (.636, .708), (.602, .690), (.571, .669)]   # 尾灯の外側の縁
 RI = [(.576, .76), (.580, 1.02), (.586, 1.17), (.590, 1.30), (.597, 1.42)]                                                          # 内側の縁（バックドアとの境目）
 GB = [(-.2, .592), (.10, .592), (.33, .600), (.40, .604), (.505, .631), (.571, .669)]                                                  # バックドアの下の縁
 def spl(q, n=60): return [tuple(a) for a in PchipLen(np.array(q), n)]
 rlamp = poly(spl(RO) + spl(RI, 20), 0); gate = poly(spl(GB, 30) + spl(RI, 20) + [(.600, 1.60), (-.2, 1.60)], 0)
-rgray = poly(smooth([(.560, .7595), (.600, .7595), (.632, .761), (.658, .770), (.676, .784), (.690, .806), (.700, .836), (.704, .880), (.704, .930), (.700, .980), (.686, 1.006), (.650, 1.015), (.600, 1.016), (.560, 1.016)], 4), 0)   # 下寄りの透明な区画
-RSEAM = np.array([(.722, .770), (.722, .752), (.856, .630), (.90, .585)]); rseamd = lambda u, y: cKDTree(np.vstack([np.linspace(RSEAM[i], RSEAM[i + 1], 40) for i in range(3)])).query(np.stack([np.asarray(u, float), np.asarray(y, float)], -1))[0]   # バンパーとフェンダーの継ぎ目
+rgray = poly(smooth([(.560, .7595), (.600, .7595), (.625, .761), (.648, .769), (.664, .783), (.676, .806), (.684, .838), (.687, .882), (.687, .930), (.685, .978), (.672, 1.003), (.641, 1.014), (.600, 1.016), (.560, 1.016)], 4), 0)   # 下寄りの透明な区画
+RSEAM = np.array([(.705, .775), (.706, .757), (.850, .631), (.898, .585)]); rseamd = lambda u, y: cKDTree(np.vstack([np.linspace(RSEAM[i], RSEAM[i + 1], 40) for i in range(3)])).query(np.stack([np.asarray(u, float), np.asarray(y, float)], -1))[0]   # バンパーとフェンダーの継ぎ目
 rzone = poly([(-.2, 1.445), (.597, 1.445)] + spl(RO)[:-14] + [tuple(q) for q in RSEAM] + [(.95, .50), (.95, 0), (-.2, 0)], 0)
 OQ = spl([(0, .957), (.20, .957), (.255, .956), (.269, .950), (.271, .930), (.268, .87), (.262, .83), (.255, .80), (.248, .770), (.240, .753), (.225, .7435), (.200, .742), (0, .742)], 90); pock = poly([(-.2, .957)] + OQ + [(-.2, .742)], 0); rnet = poly([(-.2, .372), (.452, .372), (.436, .404), (.30, .412), (-.2, .413)], .002)
 YW = curve((.45, .346), (.585, .347), (.62, .362), (.66, .388), (.705, .415), (.80, .44)); RBOT = curve((0, .304), (.450, .304), (.4505, .297), (.80, .297))
@@ -177,8 +197,7 @@ s.paint(UV(lampg), 'gap'); s.paint(UV(lambda u, y: lampg(u, y) + .003), 'lamp', 
 lowg = poly(smooth([(-.2, .332), (0, .332), (.24, .332), (.312, .336), (.334, .356), (.340, .46), (.345, .560), (.332, .583), (.24, .588), (0, .588), (-.2, .588)], 4), 0); upg = poly([(-.2, .696), (.232, .696), (.250, .706), (.288, .7435), (-.2, .7445)], .0015)
 s.paint(UV(lowg), 'grille'); s.paint(UV(upg), 'grille'); s.paint(UV(lambda u, y: fog(u, y) - .0025), 'gap', None, ('paint',)); s.paint(UV(fog), 'foglamp')
 # ---- ボディ（元データ）: 裾をディーバの張り出しに、屋根の後ろの羽根を大きく ----
-x, y, z = P.T; sk = step(-np.abs(x + .0), -.92, -.84) * step(np.abs(z), .5, .66); bd = np.zeros(len(P), bool); bd[T[K == 'body']] = True
-P[:, 2] += np.sign(z) * bd * .016 * gauss((y - .24) / .06) * sk; P[:, 1] -= bd * .035 * step(-y, -.27, -.20) * sk
+x, y, z = P.T; bd = np.zeros(len(P), bool); bd[T[K == 'body']] = True
 w = bd * step(-x, 1.40, 1.56) * step(y, 1.425, 1.455); P[:, 0] -= .060 * w; P[:, 1] += .012 * w + .020 * bd * step(-x, 1.30, 1.46) * step(y, 1.445, 1.475) * step(np.abs(z), .30, .39) * (1 - step(np.abs(z), .49, .57))
 N, A = fnormal(P); LA = np.bincount(L, A); cen = P[T].mean(1); names = ['paint', 'glass', 'trim', 'gap', 'dark']; B = np.full(len(T), 0); btn = [bb(C == c)[2] for c in np.unique(C[K == 'button'])]
 for i in np.unique(L[K == 'body']):
@@ -205,17 +224,27 @@ g = edge(bs.v, bs.t[bs.m == 1]); bs.paint(lambda *p: g(*p) - .013, 'black', None
 bs.paint(lambda x, y, z: np.where((x > .3) & (y < 1.12), g(x, y, z) - .030, 1), 'black', lambda x, y, z, *n: (x > .85) & (n[1] > .3), ('glass',))
 for xx, ty in ((.655, .10), (-.905, -.02)): bs.line(lambda x, y, z: x - xx - ty * (y - 1.2), .013, 'black', lambda x, y, z, *n: (n[2] > .4) & (y > .9), ('glass',))
 bs.drop(lambda x, y, z: -rzone(ur(x, z), y), lambda x, y, z, *n: (x < -1.15) & (y < 1.43) & (np.hypot(x + X0, z) > rear_r(np.abs(ur(x, z)), np.clip(y, .25, 1.49)) - .10))   # 後ろの面は作り直したものに入れ替える
-bs.drop(lambda x, y, z: np.ones_like(x), lambda x, y, z, *n: (x < -1.42) & (y < .40)); bs.paint(lambda x, y, z: np.maximum(y - 1.452, np.abs(ur(x, z)) - .585), 'black', lambda x, y, z, *n: (x < -1.36) & (y > 1.40) & ((n[0] < -.3) | (n[1] < -.3)), ('paint', 'gap', 'trim', 'dark'))
+bs.drop(lambda x, y, z: np.ones_like(x), lambda x, y, z, *n: (x < -1.42) & (y < .40)); bs.paint(lambda x, y, z: np.maximum(y - 1.452, np.abs(ur(x, z)) - .585), 'black', lambda x, y, z, *n: (x < -1.36) & (x > -1.500) & (y > 1.40) & ((n[0] < -.3) | (n[1] < -.3)), ('paint', 'gap', 'trim', 'dark'))
 bs.paint(lambda x, y, z: np.maximum(np.abs(x + .2255) - .0275, np.abs(y - .942) - .016), 'paint', lambda x, y, z, *n: (z > .5) & (np.abs(x + .22) < .08) & (np.abs(y - .94) < .06), ('gap',))
 for g_, a, b_ in ((seamx[0], .935, 1.492), (seamx[1], .952, 1.035)): bs.line(g_, .0023, 'gap', lambda x, y, z, *n: (z > .4) & (n[2] > .1) & (y > a) & (y < b_) & (np.abs(g_(x, y, z)) < .04), ('paint', 'trim'))   # 窓の間の柱と、後ろの窓の角まで続く継ぎ目
+pf, pr = curve((.90, -.190), (1.0, -.195), (1.1, -.213), (1.2, -.224), (1.3, -.243), (1.38, -.256), (1.46, -.275)), curve((.90, -.395), (1.0, -.393), (1.1, -.385), (1.2, -.396), (1.3, -.408), (1.38, -.415), (1.46, -.430))
+for h in (1.008, 1.452): bs.cut(lambda x, y, z: y - h, lambda x, y, z, *n: (z > .35) & (np.abs(x + .3) < .9) & (np.abs(y - h) < .25))
+_q = lambda x, y, z, *n: (z > .35) & (np.abs(x + .3) < .6) & (y > 1.008) & (y < 1.452)
+for h in np.arange(1.05, 1.44, .05): bs.cut(lambda x, y, z: y - h, _q)
+bs.cut(lambda x, y, z: x - pf(y) - .004, _q); bs.cut(lambda x, y, z: pr(y) - .004 - x, _q); x, y, z = bs.mid().T
+if 'black' not in bs.names: bs.names.append('black')
+bs.m[(z > .4) & (bs.fn()[:, 2] > .1) & (x < pf(y) + .004) & (x > pr(y) - .004) & (y > 1.008) & (y < 1.452) & np.isin(bs.m, [bs.names.index(q) for q in ('paint', 'gap', 'trim') if q in bs.names])] = bs.names.index('black')   # 前後の窓の間の柱は黒
+bs.paint(lambda x, y, z: x + 1.512 - .12 * z * z, 'paint', lambda x, y, z, *n: (x < -1.40) & (y > 1.40), ('glass', 'black', 'dark'))   # 羽根の後ろの縁は車体色
 for p in btn: bs.paint(lambda x, y, z: np.hypot(x - p[0], y - p[1]) - .118, 'paint', lambda x, y, z, *n: (z > .5) & (np.hypot(x - p[0], y - p[1]) < .15), ('gap',))   # 元の取っ手の縁取りは消す
-m = Model(); m.noshade = {'plate', 'wiper'}; m.skin('body', bs)
-q = ~np.isin(bs.m, [bs.names.index(n) for n in ('glass', 'paint', 'black')]); m.raw('cabin', 'dark', bs.v - bs.n * .004, -bs.n, bs.t[q][:, ::-1], True)   # 窓ごしに見える裏側（表示側の内張りは paint と black だけに付く）
+bs.names.append('glassf'); bs.m[(bs.m == 1) & (bs.mid()[:, 0] > -.32)] = len(bs.names) - 1   # 前の窓は色が薄い
+bs.heal(); m = Model(); m.noshade = {'plate', 'wiper'}
+def seams(k): n = k.names; k.names = ['seam' if q == 'gap' else q for q in n]; m.skin('body', k); k.names = n   # 車体の継ぎ目は細く見えるよう、真っ黒にしない
+seams(bs); q = ~np.isin(bs.m, [bs.names.index(n) for n in ('glass', 'glassf', 'paint', 'black')]); m.raw('cabin', 'dark', bs.v - bs.n * .004, -bs.n, bs.t[q][:, ::-1], True)   # 窓ごしに見える裏側（表示側の内張りは paint と black だけに付く）
 # ---- 開口の奥の網: ひし形に編んだ形の網を1本ずつ作る。下の口には横の板が通る ----
 def uvf(x, y, z): return uf(x, z), y
 both_ = lambda u, v: np.minimum(lowg(u, v), upg(u, v))
 Gr = Lamp(s, 'grille', uvf, levels=0, base='plastic'); Gr.paint(UV(lambda u, v: both_(u, v) + .009), 'dark'); Gr.sink(lambda u, v: bowl(both_, .055, .010)(u, v)); face = lambda u, v, d: pt(u, v, front_r(u, v) - d)
-lit = lambda v: np.full(len(v), 2.4)   # 奥まった所の細い線は陰の計算で黒くなりすぎるので戻す
+lit = lambda v: np.full(len(v), 1.5)   # 奥まった所の細い線は陰の計算で黒くなりすぎるので戻す
 CW, CH = .054, .027   # ひし形の幅と高さ
 def lattice(g, y0, depth, y1):
     for sg in (-1, 1):
@@ -249,18 +278,18 @@ for q, mat in (((e0, e1), 'paint'), ((e1, e2), 'dark')):
     v_ = np.stack(q, 1).reshape(-1, 3); t = grid_faces(60, 2); n = np.cross(v_[t[:, 1]] - v_[t[:, 0]], v_[t[:, 2]] - v_[t[:, 0]]).sum(0); m.add('body', mat, (v_, t if n[1] < 0 else t[:, ::-1]), True, sharp=60)
 m.skin('body', s)
 # ---- 尾灯: 赤い縦長の箱の下寄りに、透明な区画。中は丸い筒が上下に2つ（後ろ向きの筋の入ったレンズと、銀色の胴） ----
-Rl = Lamp(sr, 'rl', uvr, levels=1, base='redin'); Rl.paint(UR(rgray), 'smokein'); 
-Rl.sink(lambda u, y: .013 * step(-rlamp(u, y), 0, .007) + .036 * step(-rgray(u, y), 0, .014)); Rl.save(m, 'taillight', cover='redlens')
+Rl = Lamp(sr, 'rl', uvr, levels=1, base='redin'); Rl.paint(UR(rgray), 'smoked'); 
+Rl.sink(lambda u, y: .013 * step(-rlamp(u, y), .001, .016) + .036 * step(-rgray(u, y), .001, .020)); Rl.save(m, 'taillight', cover='redlens')
 def ribs(y0, y1, ua, ub, mat, d=.0085, w=.0105):   # 横の細い筋の入った反射板
     n = int((y1 - y0) / w * 4) + 1; yy_ = np.linspace(y0, y1, n); k = np.linspace(0, 1, 5); uu = ua(yy_)[:, None] * (1 - k) + ub(yy_)[:, None] * k; dd = d + .0016 * np.abs(np.sin(np.pi * (yy_ - y0) / w))[:, None] * np.ones(5); dd[:, -1] += .006; v_ = ptr(uu, yy_[:, None] * np.ones(5), dd).reshape(-1, 3); t = grid_faces(n, 5); g_ = np.cross(v_[t[:, 1]] - v_[t[:, 0]], v_[t[:, 2]] - v_[t[:, 0]]).sum(0); m.add('taillight', mat, (v_, t if g_[0] < 0 else t[:, ::-1]), True, sharp=20)
-RIy = curve(*[(b_, a) for a, b_ in RI + [(.571, .669), (.600, 1.447)]]); ribs(1.022, 1.418, lambda y: RIy(y) + .004, lambda y: np.interp(y, (1.02, 1.25, 1.42), (.676, .668, .636)), 'redin'); ribs(.683, .756, lambda y: RIy(y) + .004, lambda y: np.interp(y, (.683, .70, .756), (.594, .628, .630)), 'tail')
+RIy = curve(*[(b_, a) for a, b_ in RI + [(.571, .669), (.600, 1.447)]]); ribs(1.022, 1.418, lambda y: RIy(y) + .004, lambda y: np.interp(y, (1.02, 1.25, 1.42), (.660, .652, .622)), 'redin'); ribs(.683, .756, lambda y: RIy(y) + .004, lambda y: np.interp(y, (.683, .70, .756), (.592, .613, .615)), 'tail')
 def trim_in(v, t): k = (ur(v[:, 0], v[:, 2])[t] > .5845).all(1); return v, t[k]
 for yy in (.947, .825):
     c = ptr(.590, yy, .032); q = np.linspace(0, np.pi / 2, 14)
-    pod = lathe([(max(.047 * np.cos(a), 1e-4), .070 * np.sin(a)) for a in q], 40, 'x'); m.add('taillight', 'mirrorc', trim_in(rot(pod[0], 30, 'y') + c, pod[1]), True, sharp=80)
+    pod = lathe([(max(.047 * np.cos(a), 1e-4), .070 * np.sin(a)) for a in q], 40, 'x'); m.add('taillight', 'smoked', trim_in(rot(pod[0], 30, 'y') + c, pod[1]), True, sharp=80)
     a_, r_ = np.meshgrid(np.linspace(0, 2 * np.pi, 49), np.linspace(.0005, .046, 60), indexing='ij'); v_ = np.stack([-.004 - .004 * (1 - (r_ / .046) ** 2) + .0012 * np.cos(r_ * np.sin(a_) * 2 * np.pi / .0078), r_ * np.sin(a_), r_ * np.cos(a_)], -1).reshape(-1, 3); t = grid_faces(49, 60); n = np.cross(v_[t[:, 1]] - v_[t[:, 0]], v_[t[:, 2]] - v_[t[:, 0]]).sum(0)
-    m.add('taillight', 'lamp', trim_in(rot(v_, 30, 'y') + c, t if n[0] < 0 else t[:, ::-1]), True, sharp=80)
-    q_ = lathe([(.0455, -.008), (.0455, -.013), (.0500, -.013), (.0500, .004)], 48, 'x'); m.add('taillight', 'chrome', trim_in(rot(q_[0], 30, 'y') + c, q_[1]), True, sharp=40)
+    m.add('taillight', 'smlens', trim_in(rot(v_, 30, 'y') + c, t if n[0] < 0 else t[:, ::-1]), True, sharp=80)
+    q_ = lathe([(.0455, -.008), (.0455, -.013), (.0500, -.013), (.0500, .004)], 48, 'x'); m.add('taillight', 'smlens', trim_in(rot(q_[0], 30, 'y') + c, q_[1]), True, sharp=40)
 # ---- バックドア: ナンバーのくぼみ・持ち手・文字・ワイパー ----
 k = sr.m == sr.names.index('pock'); sr.t, sr.m = sr.t[~k], sr.m[~k]; oq = np.array(OQ); oq = np.vstack([oq, oq[::-1][1:-1] * [-1, 1]])   # ナンバーのくぼみ: 輪郭に沿った輪を重ねて作る
 ly = [(-.006, -.0007), (0, -.0004), (.004, .0015), (.008, .007), (.012, .020), (.018, .036), (.026, .045), (.05, .047), (.085, .047), (.1049, .047)]; ctr = np.array([0, .8495]); rings_ = []
@@ -278,7 +307,7 @@ for sg in (-1, 1):
 a = np.linspace(0, .70, 160); q = ptr(a, RBOT(a)); a = np.linspace(0, a[np.hypot(q[:, 0] - RA, q[:, 1] - TR) > .353].max(), 80); lo_ = RBOT(a) + .001; e0, e1, e2 = ptr(a, lo_), ptr(a, lo_ + .003, .028), ptr(a, lo_ + .02, .13)   # 裾の下の折り返し
 for q, mat in (((e0, e1), 'paint'), ((e1, e2), 'dark')):
     v_ = np.stack(q, 1).reshape(-1, 3); t = grid_faces(80, 2); n = np.cross(v_[t[:, 1]] - v_[t[:, 0]], v_[t[:, 2]] - v_[t[:, 0]]).sum(0); m.add('body', mat, (v_, t if n[1] < 0 else t[:, ::-1]), True, sharp=60)
-m.skin('body', sr)
+seams(sr)
 rects = np.array(letters('Diva', .036, 'FORTE.TTF', 60)); fx = .150 / (rects[:, 2].max() - rects[:, 0].min()); red_ = (rects[:, 1] > .0080) & (rects[:, 0] * fx > -.026) & (rects[:, 2] * fx < .020); print('文字', fx, [tuple(q.round(3)) for q in rects[:12]])   # 左側の文字。i の点だけ赤い
 for sel_, mat in ((~red_, 'chrome'), (red_, 'redin')):
     for a0, b0_, a1, b1_ in rects[sel_]:
@@ -292,7 +321,18 @@ ring = [side(-1.322 + .075 * np.cos(a), .790 + .075 * np.sin(a)) for a in np.lin
 # ---- そのほかの部品（元データ: ミラー・ドアの取っ手・マフラー・後ろのナンバー枠） ----
 def part(sel, name, mat, mirror, sharp=35):
     v, n, t = finish(P, T[sel], sharp=sharp); m.raw(name, mat, v, n, t, mirror)
-r = cen[:, 2] > 0; mi = (K == 'mirror') & r; gl = np.argmax(np.bincount(L[mi & (N[:, 0] < -.8)], A[mi & (N[:, 0] < -.8)])); ms = MeshSkin(P, T[mi & (L != gl)], np.zeros((mi & (L != gl)).sum(), int), ['paint'], sharp=50, half=False, soft=1); wl = poly([(.775, .988), (.800, .997), (.830, 1.004), (.855, 1.012), (.872, 1.024), (.90, 1.034), (.90, 1.070), (.876, 1.064), (.850, 1.046), (.820, 1.022)], 0); ms.paint(lambda x, y, z: wl(z, y) - .0022, 'gap', lambda x, y, z, *n: n[0] > -.35); ms.paint(lambda x, y, z: wl(z, y), 'badge', lambda x, y, z, *n: n[0] > -.35, ('gap',)); m.skin('mirror', ms); part(mi & (L == gl), 'mirror', 'chrome', True)
+# ミラー: 角の丸い箱（前はふくらみ、後ろは平ら）を縦の足で支える。位置と大きさは写真3枚から
+MO_, MA, MC = np.array([.572, 1.056, .802]), np.array([-.24, 0, .971]), np.array([.971, 0, .24])
+def mloc(x, y, z): d = np.stack([x - MO_[0], y - MO_[1], z - MO_[2]], -1); return d @ MA, d[..., 1], d @ MC
+def mrho(a, b_, k=1.): return (np.abs(a / (.109 * k)) ** 3.2 + np.abs(b_ / ((.078 - .010 * (a / .109 + 1) / 2) * k)) ** 3.2) ** (1 / 3.2)
+def mhouse(x, y, z): a, b_, c = mloc(x, y, z); return np.maximum(((mrho(a, b_) ** 2.5 + (np.maximum(c + .012, 0) / .104) ** 2.5) ** .4 - 1) * .075, -c - .012)
+ms = Skin(mhouse, (.50, .95, .66), (.72, 1.16, .95), .006); ml = poly(smooth([(.052, -.034), (.075, -.004), (.098, .008), (.125, .010), (.125, -.045), (.095, -.050), (.070, -.046)], 3), 0)
+ms.paint(lambda x, y, z: ml(*mloc(x, y, z)[:2]) - .0016, 'gap', lambda x, y, z, *n: mloc(x, y, z)[2] > .002); ms.paint(lambda x, y, z: ml(*mloc(x, y, z)[:2]), 'winker', lambda x, y, z, *n: mloc(x, y, z)[2] > .002, ('gap',)); m.skin('mirror', ms)
+for k, d_, mat in ((.90, .0128, 'gap'), (.865, .0136, 'mirglass')):
+    a_ = np.linspace(0, 2 * np.pi, 73)[:-1]; e_ = np.c_[np.cos(a_), np.sin(a_)]; rr_ = np.array([1 / mrho(q[0], q[1], k) for q in e_]); rr_ = np.array([(lambda t: t / mrho(q[0] * t, q[1] * t, k))(t0) for q, t0 in zip(e_, rr_)]); e_ = e_ * rr_[:, None]; v_ = np.vstack([MO_ + e_[:, :1] * MA + e_[:, 1:] * [0, 1, 0] - MC * d_, MO_ - MC * d_]); t = np.stack([np.full(72, 72), np.arange(72), (np.arange(72) + 1) % 72], 1)
+    n = np.cross(v_[t[0, 1]] - v_[t[0, 0]], v_[t[0, 2]] - v_[t[0, 0]]); m.raw('mirror', mat, *finish(v_, t if n[0] < 0 else t[:, ::-1]), True)
+def foot(rows): a_ = np.linspace(0, 2 * np.pi, 33)[:-1]; return loft([np.c_[cx + hx * np.cos(a_), np.full(32, y_), cz + hz * np.sin(a_)] for y_, cx, cz, hx, hz in rows])
+m.add('mirror', 'paint', foot([(.992, .618, .744, .032, .036), (.978, .619, .741, .035, .036), (.950, .622, .733, .038, .034), (.920, .628, .725, .037, .029), (.898, .634, .719, .030, .023), (.885, .637, .716, .020, .016), (.879, .638, .715, .008, .006)]), True, sharp=60); m.add('mirror', 'gap', foot([(.9795, .6189, .7413, .0353, .0366), (.9765, .6191, .7408, .0357, .0366)]), True, sharp=60)
 P[np.unique(T[K == 'exhaust'])] += [.075, .012, 0]; part(K == 'exhaust', 'exhaust', 'trim', False, 50)   # 写真では外からほとんど見えない
 v, t = box((0, 0, 0), (.010, .165, .330)); m.add('plate', 'yplate', (rot(v, 2.8, 'y') + [max(1.729, 1.750) + .002, .481, .177], t))   # 前のナンバー。実車は車の右寄りに付く
 # ボンネットの吸気口（ターボ）: ボンネットの面に沿って盛り上げ、前を開ける
@@ -305,9 +345,9 @@ wall(fr, lo, 'paint'); q = np.abs(gz) < .140; up = fr[q] - [0, .007, 0]; dn = np
 for z_ in (-.075, -.025, .025, .075): y_ = base[-1][20]; m.add('scoop', 'plastic', box((gx[-1] + .0065, y_ + .020, z_), (.005, .032, .005)))
 m.add('underbody', 'dark', box((.02, .21, 0), (3.1, .08, 1.0))); m.add('underbody', 'dark', box((1.30, .45, 0), (.02, .5, 1.05)))
 def visor(sel):   # 窓の上の縁に沿う雨よけ。前後の端は細く絞る
-    v = P[np.unique(T[sel])]; lo, hi = v[:, 0].min(), min(v[:, 0].max(), .50); xs = np.linspace(lo + .045, hi - .03, 16); q = np.array([(a, v[np.abs(v[:, 0] - a) < .035][:, 1].max()) for a in xs]); q[:, 1] = np.polyval(np.polyfit(q[:, 0], q[:, 1], 4), q[:, 0]) - .004
-    w = .050 * np.sqrt(np.sin(np.pi * np.clip(np.linspace(.04, .97, len(q)), 0, 1))); z = np.array([bs.hit('z', a, b_ + .012) for a, b_ in q]); return np.concatenate([np.c_[q[:, 0], q[:, 1] + .006, z + .001], np.c_[q[:, 0], q[:, 1] - w * .5, z + .013], np.c_[q[:, 0], q[:, 1] - w, z + .017]]), grid_faces(3, len(q))
-for i in np.unique(L[(B == 1) & (K == 'body') & (cen[:, 2] > .5) & (N[:, 2] > .5) & (cen[:, 0] > -1.15)]): m.add('visor', 'smoke', visor(L == i), True, sharp=80)
+    v = P[np.unique(T[sel])]; lo, hi = v[:, 0].min(), min(v[:, 0].max(), .50); xs = np.linspace(lo + .045, hi - .03, 16); q = np.array([(a, v[np.abs(v[:, 0] - a) < .035][:, 1].max()) for a in xs]); q[:, 1] = np.polyval(np.polyfit(q[:, 0], q[:, 1], 4 if hi > 0 else 2), q[:, 0]) + .016
+    w = .070 * np.minimum(1, np.sin(np.pi * np.linspace(.03, .97, len(q))) * 2.2) ** .5; z = np.array([bs.hit('z', a, b_ + .012) for a, b_ in q]); return np.concatenate([np.c_[q[:, 0], q[:, 1] + .006, z - .004], np.c_[q[:, 0], q[:, 1] - w * .5, z + .013], np.c_[q[:, 0], q[:, 1] - w, z + .017]]), grid_faces(3, len(q))
+for i in np.unique(L[(B == 1) & (K == 'body') & (cen[:, 2] > .5) & (N[:, 2] > .5) & (cen[:, 0] > -1.15)]): m.add('visor', 'visor', visor(L == i), True, sharp=80)
 def rimhit(p, a, b_):   # くぼみの縁の高さ。穴の縁にかかったら少し外側で測る
     for k in (1.0, 1.015, 1.03, 1.06, 1.10):
         try: return bs.hit('z', p[0] + (a - p[0]) * k, p[1] + (b_ - p[1]) * k)
@@ -341,26 +381,72 @@ p2, n2 = ptr(0, .994, -.001), (ptr(0, 1.006) - ptr(0, .982)); badge(.062, .056, 
 def lie(q, d=.012): return [bs.ray('y', a, abs(c))[0] * [1, 1, np.sign(c) or 1] + [0, d, 0] for a, c in q]
 for q in ([(1.10, .50), (1.02, .30), (1.03, .05)], [(1.18, -.06), (1.08, -.28), (.93, -.50)]): m.add('wiper', 'trim', tube(lie(q), [.008, .005], 6))
 p = bs.ray('y', -1.27, .02)[0] * [1, 1, 0]; m.add('antenna', 'trim', tube([p, p + [-.19, .20, 0]], [.0045, .0028], 6)); v, t = ball(p, (.030, .014, .016), 16); m.add('antenna', 'trim', (v, t))   # 屋根の後ろの中央
+# サイドステップ: 上に平らな段があり、面は外へ張り出す。後ろの端はタイヤの手前で立ち上がる（写真2枚を照合した高さと幅）
+YC = curve((-.905, .374), (-.888, .366), (-.86, .340), (-.82, .314), (-.76, .300), (-.35, .287), (.84, .271)); xs = np.r_[np.linspace(-.905, -.70, 22), np.linspace(-.66, .74, 26), np.linspace(.76, .838, 6)]; sec = []
+for a in xs:
+    yc, zo = float(YC(a)), float(np.interp(a, (-.905, -.80, -.4, .5, .838), (.742, .752, .762, .762, .752))); yi = yc + float(np.interp(a, (-.905, -.84, -.76), (.010, .016, .030))); zb = []
+    for b_ in (yi, .24):
+        try: zb.append(bs.hit('z', a, b_))
+        except ValueError: zb.append(.715)
+    zb[0] = np.clip(zb[0], .700, .735); yb = float(np.interp(a, (-.905, .84), (.217, .209))); lo_ = yb + .30 * (yc - yb)
+    sec.append([(a, yi + .004, zb[0] - .004), (a, yi, zb[0] + .0015), (a, yi - .35 * (yi - yc), zb[0] + .45 * (zo - zb[0])), (a, yc + .0035, zo - .006), (a, yc, zo - .0015), (a, yc - .005, zo), (a, (yc + yb) / 2, zo - .003), (a, lo_, zo - .001), (a, yb + .006, zo + .004), (a, yb + .001, zo + .001), (a, yb, zo - .006), (a, yb + .012, zb[1] - .12)])
+sec = np.array(sec); v_ = sec.reshape(-1, 3); t = grid_faces(len(xs), 12); n = np.cross(v_[t[:, 1]] - v_[t[:, 0]], v_[t[:, 2]] - v_[t[:, 0]]).sum(0); t = t if n[2] > 0 else t[:, ::-1]; m.raw('side_skirt', 'paint', *finish(v_, t, sharp=42), True)
+for e_, sg in ((sec[0], -1), (sec[-1], 1)): q = np.vstack([e_, [e_[0, 0], .25, .66]]); t = np.stack([np.full(11, 12), np.arange(11), np.arange(1, 12)], 1); n = np.cross(q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]]).sum(0); m.raw('side_skirt', 'paint', *finish(q, t if n[0] * sg > 0 else t[:, ::-1]), True)
+p = bs.ray('z', -.105, .655)[0]; v, t = ball(p, (.0065, .0065, .0022), 14); m.add('handle', 'chrome', (v, t)); v, t = ball(p + [0, 0, .0016], (.0012, .0036, .0012), 8); m.add('handle', 'gap', (v, t))   # 運転席の鍵穴
+for ax in (FA, RA):   # タイヤの上と後ろの内張り。向こう側が透けないように
+    a_ = np.radians(np.linspace(-6, 186, 40)); v_ = np.vstack([np.c_[ax + .352 * np.cos(a_), TR + .352 * np.sin(a_), np.full(40, z_)] for z_ in (.40, .672)]); t = grid_faces(2, 40); n = np.cross(v_[t[:, 1]] - v_[t[:, 0]], v_[t[:, 2]] - v_[t[:, 0]]); m.raw('underbody', 'dark', *finish(v_, t if (n[0] @ (np.array([ax, TR, .5]) - v_[t[0, 0]])) > 0 else t[:, ::-1]), True)
 # 車内
 for z in (.33, -.33):
-    m.add('seat', 'trim', box((.08, .66, z), (.50, .13, .50), .92), sharp=50)
-    v, t = loft([[(px, .70 + h, z + q * w) for px, q in ((-.10 - h * .28, -1), (-.10 - h * .28 + .12, -.9), (-.10 - h * .28 + .12, .9), (-.10 - h * .28, 1))] for h, w in ((0, .24), (.2, .25), (.48, .23), (.55, .20), (.57, .12), (.74, .12), (.77, .09))]); m.add('seat', 'trim', (v, t), sharp=50)
-g = box((-.98, 1.0, 0), (.14, .56, 1.06), .92); m.add('seat', 'trim', (rot(g[0], 14, 'z', (-.95, .75, 0)), g[1]), sharp=50); m.add('seat', 'trim', box((-.75, .68, 0), (.46, .13, 1.06), .94), sharp=50)
+    m.add('seat', 'seatg', box((.08, .66, z), (.50, .13, .50), .92), sharp=50)
+    v, t = loft([[(px, .70 + h, z + q * w) for px, q in ((-.10 - h * .28, -1), (-.10 - h * .28 + .12, -.9), (-.10 - h * .28 + .12, .9), (-.10 - h * .28, 1))] for h, w in ((0, .24), (.2, .25), (.48, .23), (.55, .20), (.57, .12), (.74, .12), (.77, .09))]); m.add('seat', 'seatg', (v, t), sharp=50)
+g = box((-.98, 1.0, 0), (.14, .56, 1.06), .92); m.add('seat', 'seatg', (rot(g[0], 14, 'z', (-.95, .75, 0)), g[1]), sharp=50); m.add('seat', 'seatg', box((-.75, .68, 0), (.46, .13, 1.06), .94), sharp=50)
 m.add('cabin', 'trim', box((.78, .885, 0), (.52, .17, 1.10), .82)); m.add('cabin', 'dark', box((-.10, .50, 0), (2.5, .10, 1.20)))
 v, t = lathe([(.170 + .013 * np.cos(a), .013 * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 9)[:-1]], 32, 'x', True); m.add('cabin', 'trim', (rot(v, 32, 'z') + [.46, .985, .33], t), sharp=60)
-# 車輪（5本スポーク）
-rr, w = .1778, .165
-items = [('alloy', rim_barrel(rr, w)), ('alloy', lathe([(1e-4, .066), (.026, .066), (.034, .060), (.048, .056), (.056, .030), (1e-4, .03)], 32)), ('chrome', lathe([(1e-4, .070), (.018, .069), (.022, .064)], 20))]
-half = [(.020, .0036), (.168, .0036), (.168, .042), (.161, .035), (.145, .0295), (.125, .0295), (.110, .036), (.098, .047), (.086, .0605), (.020, .0140)]   # 2本1組のスポークの片側（中心からの距離, 横）
+# ---- 車輪（15インチ純正アルミ）。掲載写真の正面をまっすぐに補正して測った形。角度は溝の中心から、半径は UN=1 とした割合 ----
+from scipy.spatial import Delaunay
+UN, ZF, w = .193, .0725, .165; rr = .1985
+WH = [(1.026, 0), (1.025, 7), (1.021, 14), (1.012, 20.5), (.996, 24.7), (.965, 27.0), (.92, 27.8), (.84, 27.7), (.75, 27.4), (.67, 26.9), (.585, 25.5), (.505, 22.2), (.452, 17.3), (.418, 11), (.402, 5), (.398, 0)]   # 窓の縁（窓の中央から片側）
+HH_ = [(.832, 0), (.829, 5), (.818, 10), (.797, 14.5), (.755, 18.3), (.69, 20.4), (.61, 20.2), (.535, 17.6), (.475, 12.6), (.445, 6), (.436, 0)]   # 奥の抜けた穴の縁
+def sector(q, n):   # 片側の点から、左右対称の閉じた輪郭（中央の向きを 0 度とする）
+    q = np.array(q, float); p = np.c_[q[:, 0] * np.cos(np.radians(q[:, 1])), q[:, 0] * np.sin(np.radians(q[:, 1]))]; p = PchipLen(p, n); return np.vstack([p, p[::-1][1:-1] * [1, -1]]) * UN
+def turn(p, a): a = np.radians(a); return p @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])
+zf = lambda r: ZF + .005 * (1 - step(r, .25 * UN, .95 * UN))   # 表面は中心へ向かってわずかに盛り上がる
+win, hole = sector(WH, 44), sector(HH_, 44); GW, R1, R0 = .043 * UN, .984 * UN, .115 * UN; c_ = np.linspace(0, np.pi / 2, 6); cr_ = .024 * UN
+tip = np.vstack([np.c_[R1 - cr_ + cr_ * np.sin(c_), -GW + cr_ - cr_ * np.cos(c_)], np.c_[R1 - cr_ + cr_ * np.cos(c_), GW - cr_ + cr_ * np.sin(c_)]]); side_ = np.linspace(R0, R1 - cr_, 34)[:-1]
+gro = np.vstack([np.c_[side_, np.full(33, -GW)], tip, np.c_[side_[::-1], np.full(33, GW)]])   # 溝（中心から外へ。片方が開いた輪郭）
+RL, RC, LR, PR = 1.044 * UN, .158 * UN, .0505, .0172; lug = np.array([(LR * np.cos(q), LR * np.sin(q)) for q in np.radians(99 + 90 * np.arange(4))])
+from matplotlib.path import Path
+wins, gros = [turn(win, 126 + 72 * k) for k in range(5)], [turn(gro, 90 + 72 * k) for k in range(5)]; bw, bg = [Path(q) for q in wins], [Path(q) for q in gros]
+def solid(p, e=0): r = np.hypot(*p.T); ok = (r < RL + e) & (r > RC - e); ok &= ~np.any([b_.contains_points(p) for b_ in bw + bg], 0); return ok & (np.hypot(p[:, None, 0] - lug[None, :, 0], p[:, None, 1] - lug[None, :, 1]).min(1) > PR - e)
+circ = lambda c, r, n: np.c_[c[0] + r * np.cos(np.arange(n) / n * 2 * np.pi), c[1] + r * np.sin(np.arange(n) / n * 2 * np.pi)]
+edge_ = np.vstack([circ((0, 0), RL, 150), circ((0, 0), RC, 40)] + wins + gros + [circ(c, PR, 24) for c in lug]); gx_ = np.stack(np.meshgrid(np.arange(-RL, RL, .0075), np.arange(-RL, RL, .0075)), -1).reshape(-1, 2); gx_ = gx_[solid(gx_)]; gx_ = gx_[cKDTree(edge_).query(gx_)[0] > .004]
+pts = np.unique(np.round(np.vstack([edge_, gx_]), 5), axis=0); tri_ = Delaunay(pts).simplices; tri_ = tri_[solid(pts[tri_].mean(1))]; a_, b_, c_ = (pts[tri_[:, i]] for i in range(3)); ar = (b_ - a_)[:, 0] * (c_ - a_)[:, 1] - (b_ - a_)[:, 1] * (c_ - a_)[:, 0]; tri_[ar < 0] = tri_[ar < 0][:, ::-1]; tri_ = tri_[np.abs(ar) > 1e-8]
+face_ = (np.c_[pts, zf(np.hypot(*pts.T))], tri_)
+def wall(rings, closed):   # 輪郭を奥へつないだ面。穴の内側を向ける
+    v = np.vstack(rings); n_ = len(rings[0]); t = grid_faces(len(rings), n_, wrap_m=closed); c = np.r_[rings[0][:, :2].mean(0), 0]; fn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); return v, (t if (fn * (c - v[t].mean(1)) * [1, 1, 0]).sum() > 0 else t[:, ::-1])
+lift = lambda p, dz: np.c_[p, zf(np.hypot(*p.T)) + dz]
+cutm, dishm, backm = [('cut', face_)], [], []
 for k in range(5):
-    for sg in (-1, 1):
-        v, t = prism([(a_, sg * b_) for a_, b_ in half], 0, .016); v[:, 2] += .046 + .012 * step(np.hypot(v[:, 0], v[:, 1]), .05, .17); items.append(('silver', (rot(v, k * 72 + 90), t)))
-items += [('silver', lathe([(rr - .001, .062), (rr - .004, .073), (rr - .010, .073), (rr - .013, .060), (rr - .022, .034)], 64)), ('silver', lathe([(1e-4, .066), (.056, .065), (.060, .060), (.060, .040)], 40)), ('trim', lathe([(1e-4, .0685), (.026, .0675), (.028, .064)], 28))]
-for k in range(4):
-    q = np.radians(k * 90 + 45); c = np.array([.043 * np.cos(q), .043 * np.sin(q), 0]); v, t = lathe([(1e-4, .0665), (.0115, .0665), (.0115, .060)], 20); items.append(('trim', (v + c, t))); v, t = lathe([(1e-4, .074), (.006, .073), (.0085, .069), (.0085, .062)], 6); items.append(('chrome', (v + c, t)))
-for a_ in ((-.010, 0, .006, .028), (.010, 0, .006, .028), (0, 0, .018, .006)): items.append(('chrome', box((a_[0], a_[1], .0690), (a_[2], a_[3], .002))))
-items += [('disc', lathe([(.05, .010), (.115, .010), (.115, -.008), (.05, -.008)], 40)), ('dark', lathe([(1e-4, -.02), (rr - .025, -.02)], 32)), ('trim', lathe([(1e-4, .02), (.055, .02), (.055, -.01)], 24))]
-q = np.radians(np.linspace(150, 210, 7)); items.append(('trim', loft([[(r * np.cos(t), r * np.sin(t), z) for r, z in ((.08, -.01), (.08, .03), (.125, .03), (.13, -.01))] for t in q])))
-place(m, 'wheel_front', items, FA, TR, .728 - w / 2 - .006); place(m, 'wheel_rear', items, RA, TR, .728 - w / 2 - .008)
-for q, ax, dz in (('wheel_front', FA, .006), ('wheel_rear', RA, .008)): tread(m, q, ax, TR, w, rr, 224, 28, 1.0, False, .728 - w / 2 - dz, True, (0, .45))
+    A_, B_ = wins[k], turn(hole, 126 + 72 * k); ring = [lift(A_, 0), lift(A_ + (B_ - A_) * .025, -.0014)] + [np.c_[A_ + (B_ - A_) * q, zf(np.hypot(*A_.T)) * (1 - q) + (ZF - .036) * q - .004 * np.sin(np.pi * q)] for q in (.12, .3, .5, .7, .88)] + [np.c_[B_, np.full(len(B_), ZF - .0365)]]
+    dishm.append(('dishg', wall(ring, True))); backm.append(('dishg', wall([np.c_[B_, np.full(len(B_), ZF - .0365)], np.c_[B_ * 1.0, np.full(len(B_), ZF - .050)]], True)))
+    ax_, no_ = turn(np.array([[1., 0]]), 90 + 72 * k)[0], turn(np.array([[0, 1.]]), 90 + 72 * k)[0]; g0 = gros[k]; in_ = g0 - np.outer(g0 @ no_, no_) * .16 - ax_ * (.004 * UN) * ((g0 @ ax_)[:, None] > R1 - cr_); dishm.append(('dishg', wall([lift(g0, 0), lift(g0 * .5 + in_ * .5, -.0016), np.c_[in_, np.full(len(in_), ZF - .0085)]], False)))
+    for (r0_, r1_, h_, z_, mat) in ((R0, R1, GW * .90, ZF - .0085, 'dishg'), (.50 * UN, .90 * UN, GW * .60, ZF - .0081, 'dark')): q = np.array([ax_ * r0_ - no_ * h_, ax_ * r1_ - no_ * h_, ax_ * r1_ + no_ * h_, ax_ * r0_ + no_ * h_]); dishm.append((mat, (np.c_[q, np.full(4, z_)], np.array([[0, 1, 2], [0, 2, 3]]))))
+hub = [('dishg', lathe([(RC + .001, ZF + .0045), (RC + .001, ZF - .006), (.090, ZF - .012)], 40)), ('cut', lathe([(1e-4, ZF + .0078), (.016, ZF + .0074), (.0265, ZF + .0062), (.0292, ZF + .0040), (.0292, ZF - .004)], 48))]
+for c in lug:
+    v, t = lathe([(PR + .0002, .0), (PR - .0010, -.002), (PR - .0022, -.013), (1e-4, -.013)], 28); hub.append(('dishg', (v + [*c, ZF + .0046], t))); v, t = lathe([(.0148, -.0110), (.0105, -.0105)], 24); hub.append(('dark', (v + [*c, ZF + .0046], t)))
+    v, t = lathe([(1e-4, .0035), (.0052, .0030), (.0090, .0008), (.0100, -.0010), (.0100, -.0125)], 6); hub.append(('chrome', (v + [*c, ZF + .0046], t))); v, t = lathe([(.0100, -.0085), (.0128, -.0105), (.0128, -.0125)], 24); hub.append(('silver', (v + [*c, ZF + .0046], t)))
+sq = np.array(smooth([(-.0195, -.0170), (-.0170, -.0195), (.0170, -.0195), (.0195, -.0170), (.0195, .0170), (.0170, .0195), (-.0170, .0195), (-.0195, .0170)], 3)); capz = lambda p: ZF + .0078 - .0016 * (np.hypot(*p.T) / .0265) ** 2
+hub.append(('black', (np.vstack([np.c_[sq, capz(sq) + .0004], np.c_[sq * .925, capz(sq * .925) + .0004]]), grid_faces(2, len(sq), wrap_m=True))))
+v, t = prism([(a * .0315, b_ * .0325) for a, b_ in [(-.42, .44), (-.20, .44), (-.13, .07), (.13, .07), (.20, .44), (.42, .44), (.31, -.44), (.13, -.44), (.15, -.13), (-.15, -.13), (-.13, -.44), (-.31, -.44)]], 0, .0010); hub.append(('black', (v + [0, 0, ZF + .0070], t)))
+def up(it): return [(mat, (g_[0], g_[1] if mat != 'dark' or len(g_[0]) != 4 else g_[1])) for mat, g_ in it]
+rimo = [('cut', lathe([(rr - .0005, ZF - .010), (rr + .0030, ZF - .006), (rr + .0036, ZF - .002), (RL, ZF)], 96)), ('dishg', lathe([(rr, -.070), (rr - .010, -.068), (rr - .024, -.03), (rr - .026, .02), (rr - .012, .045)], 64)), ('trim', lathe([(.0035, 0), (.0042, .020), (.0028, .028)], 10))]
+rimo[2] = ('trim', (rimo[2][1][0] + [*turn(np.array([[.86 * UN, .11 * UN]]), 54)[0], ZF - .030], rimo[2][1][1]))   # 空気を入れる口
+def flat(it, part, ax, z0):   # 面の向きを決めてある部品は、そのまま置く
+    for mat, (v, t) in it: m.raw(part, mat, *finish(np.asarray(v) + [ax, TR, z0], t, sharp=32), True)
+quad = lambda q: (q[0], q[1] if np.cross(q[0][q[1][0, 1]] - q[0][q[1][0, 0]], q[0][q[1][0, 2]] - q[0][q[1][0, 0]])[2] > 0 else q[1][:, ::-1])
+front_b = [('disc', lathe([(.062, .012), (.118, .012), (.118, -.008), (.062, -.008)], 48)), ('cast', lathe([(1e-4, .024), (.055, .024), (.062, .012)], 32))]; q = np.radians(np.linspace(-32, 32, 8)); front_b.append(('cast', loft([[(r_ * np.cos(t), r_ * np.sin(t), z_) for r_, z_ in ((.075, -.02), (.075, .026), (.128, .026), (.134, -.02))] for t in q])))
+rear_b = [('cast', lathe([(1e-4, .026), (.045, .026), (.050, .014), (.098, .012), (.104, .006), (.104, -.03)], 48))]
+for part, ax, dz, br in (('wheel_front', FA, .006, front_b), ('wheel_rear', RA, .008, rear_b)):
+    z0 = .728 - w / 2 - dz; flat([(a, quad(b_) if len(b_[0]) == 4 else b_) for a, b_ in cutm + dishm + backm], part, ax, z0); place(m, part, hub + rimo + br + [('dark', lathe([(1e-4, -.035), (rr - .025, -.035)], 32))], ax, TR, z0)
+    tread(m, part, ax, TR, w, rr, 224, 28, 1.0, False, z0, True, (0, .45))
 m.save(OUT, {'name': 'ライフ', 'code': 'JB7'})
