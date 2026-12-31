@@ -13,8 +13,8 @@ mc51.glb
   This work is based on "CBR 250 RR" (https://sketchfab.com/3d-models/cbr-250-rr-4a5fa19523804940a8bbf4f2c19a4d3e)
   by adi.ideku (https://sketchfab.com/adi.ideku)
   licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
-  Changes: paddock stand removed and bike leveled, hidden faces removed, mesh simplified, repainted, lights / wheel stripes / blank license plate added, ambient occlusion baked (tools/models/cbr_import.py).
-  変更点: 整備用スタンドを外して両輪を接地、見えない面の削除、面の削減、色の変更、灯火の縁・車輪の線・無地のナンバーの追加、陰の計算。
+  Changes: paddock stand removed and bike leveled, hidden faces removed, mesh simplified, repainted, decals re-applied as geometry, mirrors rebuilt, lamp internals / turn signals / left engine cover / wheel stripes / blank license plate added, ambient occlusion baked (tools/models/cbr_import.py).
+  変更点: 整備用スタンドを外して両輪を接地、見えない面の削除、面の削減、色の変更、文字の貼り直し、鏡の作り直し、灯火の中身・前のウインカー・左の丸いふた・車輪の線・無地のナンバーの追加、陰の計算。
 
 jb7.glb
   This work is based on "Honda Life 1/64 scale" (https://www.thingiverse.com/thing:4778081)

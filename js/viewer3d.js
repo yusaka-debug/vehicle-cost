@@ -89,6 +89,10 @@ function setup({ T }) {
     tailglass: P({ color: '#6a0209', roughness: .06, transparent: true, opacity: .55, envMapIntensity: .8, side: T.DoubleSide, depthWrite: false }), headglass: P({ color: '#0c1013', roughness: .04, transparent: true, opacity: .22, envMapIntensity: .8, side: T.DoubleSide, depthWrite: false }),
     carpet: new T.MeshStandardMaterial({ color: '#4a0a10', roughness: .95 }),
     taildark: P({ color: '#3a0408', roughness: .25, emissive: '#2a0004', emissiveIntensity: .25 }),
+    // MC51: つや消しの濃い灰色の車体・フレーム・エンジン・アルミ・薄い金（ディスクの内側）・青（フォークの頭）・ほぼ透明の風防・赤い差し色
+    gun: P({ color: '#43474b', roughness: .5, metalness: .15, clearcoat: .15, clearcoatRoughness: .5 }), mark: new T.MeshStandardMaterial({ color: '#e4e6e8', roughness: .5, emissive: '#ffffff', emissiveIntensity: .1 }), frame: new T.MeshStandardMaterial({ color: '#3c3f42', roughness: .5, metalness: .3 }), engine: new T.MeshStandardMaterial({ color: '#45494c', roughness: .48, metalness: .4 }),
+    alum: new T.MeshStandardMaterial({ color: '#b9bcbe', roughness: .4, metalness: .6 }), champ: new T.MeshStandardMaterial({ color: '#c9b47c', roughness: .38, metalness: .5 }), blue: new T.MeshStandardMaterial({ color: '#1f6fd0', roughness: .3, metalness: .5 }),
+    screen: P({ color: '#aab4ba', roughness: .04, transparent: true, opacity: .2, side: T.DoubleSide, depthWrite: false }), redp: P({ color: '#d3180f', roughness: .32, clearcoat: .6, clearcoatRoughness: .15 }),
     badge: new T.MeshStandardMaterial({ color: '#dfe3e6', roughness: .28, metalness: .35 }),
     bulb: P({ color: '#8fa3b5', roughness: .03, metalness: .1, clearcoat: 1, envMapIntensity: 1.6 }), house: new T.MeshStandardMaterial({ color: '#0b0c0e', roughness: .32, metalness: .2, side: T.DoubleSide }),
     ledoff: new T.MeshStandardMaterial({ color: '#d9e0e4', roughness: .25, metalness: .1, emissive: '#ffffff', emissiveIntensity: .12 }),
